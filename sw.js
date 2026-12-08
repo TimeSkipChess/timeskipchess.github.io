@@ -1,5 +1,5 @@
 /* The service worker (written by webbuild.py): keeps the site on this device so it opens fast and without a network. */
-const CORE=["./", "TimeSkipChess.sfWasm.6a567c6a0b.js", "TimeSkipChess.bookData.cb90699337.js", "TimeSkipChess.app.92d4c5bd0e.js", "manifest.28e1aa9524.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"],VER='f1d3bcf50f',CACHE='timeskipchess-'+VER,KEEP='timeskipchess-files',ROOT=new URL('./',location).pathname;
+const CORE=["./", "TimeSkipChess.sfWasm.6a567c6a0b.js", "TimeSkipChess.bookData.23070870ee.js", "TimeSkipChess.app.7a3349fa31.js", "manifest.28e1aa9524.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"],VER='6bf46aa434',CACHE='timeskipchess-'+VER,KEEP='timeskipchess-files',ROOT=new URL('./',location).pathname;
 // a file whose name carries the hash of its content (X.1a2b3c4d5e.js): it never changes
 const HASHED=/\.[0-9a-f]{10}(\.\w+)$/,base=x=>new URL(x).pathname.replace(HASHED,'$1');
 // the build a page says it is (<meta name="build">)

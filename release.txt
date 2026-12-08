@@ -1,5 +1,5 @@
-TimeSkipChess.app.92d4c5bd0e.js
-TimeSkipChess.bookData.cb90699337.js
+TimeSkipChess.app.7a3349fa31.js
+TimeSkipChess.bookData.23070870ee.js
 TimeSkipChess.masters.709591f532.js
 TimeSkipChess.puzzles.a27d419f20.js
 TimeSkipChess.sfWasm.6a567c6a0b.js
