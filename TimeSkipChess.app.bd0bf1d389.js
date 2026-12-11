@@ -104,6 +104,69 @@ window.TSC_SKIN=(function(){
  apply(saved);
  return S;})();
 
+/* Menus, shared by both sites: a button with data-dd="id" opens the list with that id under it (.dd, hidden until then).
+   One menu is open at a time; a click on an item runs it and closes the menu, a click outside or Escape closes it, and the
+   arrow keys move through it. A menu marked data-keep stays open while you use it (switches and sliders). Icon-only
+   buttons put in a menu get their name written beside the icon, from their aria-label or title. */
+(function(){
+ const st=document.createElement('style');
+ st.textContent='.ddw{position:relative;display:inline-flex}'+
+  '.dd{position:absolute;top:calc(100% + 6px);right:0;z-index:60;min-width:220px;display:flex;flex-direction:column;gap:1px;padding:6px;'+
+   'background:var(--panel2,var(--panel));border:1px solid var(--line2,var(--line));border-radius:12px;box-shadow:0 16px 44px #0009;animation:ddIn .12s ease-out}'+
+  '.dd[hidden]{display:none!important}.dd.left{right:auto;left:0}'+
+  '.dd>button,.dd>a,.dd>label{appearance:none;display:flex!important;align-items:center;gap:10px;width:100%;box-sizing:border-box;margin:0!important;padding:8px 10px!important;'+
+   'border:0!important;border-radius:8px!important;background:none!important;box-shadow:none!important;color:var(--text)!important;font:500 13.5px "Segoe UI",system-ui,sans-serif!important;'+
+   'text-align:left;text-decoration:none;cursor:pointer;white-space:nowrap;min-height:0!important;height:auto!important}'+
+  '.dd>button:hover,.dd>a:hover,.dd>button:focus-visible,.dd>a:focus-visible{background:color-mix(in srgb,var(--text) 9%,transparent)!important;outline:none}'+
+  '.dd>button[aria-pressed=true]::after{content:"\\2713";margin-left:auto;color:var(--accent)}'+
+  '.dd>button[data-short]{font-size:0!important;gap:0!important}.dd>button[data-short] .ddl{font-size:13.5px}.dd>button>span:not(.chev),.dd>a>span{display:inline!important}.dd .dot{position:static!important;margin-left:auto}'+
+  '.dd>button svg{flex:none;width:16px;height:16px}.dd .ddsep{height:1px;margin:5px 4px;background:var(--line)}'+
+  '.dd .ddh{padding:6px 10px 4px;font:600 10.5px "Segoe UI",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}'+
+  '[data-dd] .chev{display:inline-block;margin-left:6px;opacity:.7;font-size:.8em;transition:transform .12s}[data-dd][aria-expanded=true] .chev{transform:rotate(180deg)}'+
+  '@keyframes ddIn{from{opacity:0;transform:translateY(-4px)}}@media(prefers-reduced-motion:reduce){.dd{animation:none}}';
+ document.head.appendChild(st);
+ const trig=d=>document.querySelector('[data-dd="'+d.id+'"]');
+ const close=d=>{if(d.hidden)return;d.hidden=true;const b=trig(d);if(b)b.setAttribute('aria-expanded','false');};
+ const items=d=>[...d.querySelectorAll('button,a[href],input,select')].filter(x=>!x.disabled&&!x.hidden&&x.offsetParent);
+ const label=d=>{for(const b of d.querySelectorAll(':scope>button,:scope>a')){if(b.querySelector('.ddl'))continue;
+   const vis=[...b.childNodes].some(n=>n.nodeType===3?n.textContent.trim():n.nodeType===1&&!/^(svg|img|i)$/i.test(n.tagName)&&n.textContent.trim()&&getComputedStyle(n).display!=='none');
+   const short=vis&&b.textContent.trim().length<=3&&(b.getAttribute('aria-label')||b.title);   // "?" or "Fit": a bar's shorthand, spelled out in a menu
+   if(short)b.dataset.short='';
+   if(!vis||short){const s=document.createElement('span');s.className='ddl';s.textContent=(b.getAttribute('aria-label')||b.title||'').replace(/\s*\(.*\)$/,'');b.appendChild(s);}}};
+ document.addEventListener('click',e=>{const path=e.composedPath(),up=sel=>path.find(n=>n.matches&&n.matches(sel));   // the path as it was when clicked: an item may redraw itself first
+  const b=up('[data-dd]'),inDd=up('.dd');
+  for(const d of document.querySelectorAll('.dd:not([hidden])')){if(b&&b.dataset.dd===d.id)continue;
+   if(d!==inDd||(up('button,a')&&!d.hasAttribute('data-keep')))close(d);}
+  if(b){const d=document.getElementById(b.dataset.dd);if(!d)return;if(!d.hidden){close(d);return;}
+   label(d);d.hidden=false;b.setAttribute('aria-expanded','true');if(e.detail===0){const f=items(d)[0];if(f)f.focus({preventScroll:true});}}});
+ document.addEventListener('keydown',e=>{const d=[...document.querySelectorAll('.dd:not([hidden])')].pop();if(!d)return;
+  if(e.key==='Escape'){close(d);const b=trig(d);if(b)b.focus();e.preventDefault();e.stopPropagation();return;}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){const l=items(d),i=l.indexOf(document.activeElement);if(!l.length)return;e.preventDefault();
+   l[(i+(e.key==='ArrowDown'?1:-1)+l.length)%l.length].focus();}},true);
+ window.TSC_DD={close:id=>{const d=document.getElementById(id);if(d)close(d);},closeAll:()=>document.querySelectorAll('.dd:not([hidden])').forEach(close)};
+})();
+
+/* Aurora, shared by both sites (dark only): green pools drifting over black, very slowly, behind the page. It is one fixed layer of soft
+   colour pools that turns once every four minutes. Only the finished layer turns (a transform), so the page never redraws
+   for it, with or without a graphics card. Still for anyone who asks for less motion, and paused while the tab is hidden. */
+(function(){
+ // each pool fades on a bell curve (no rim, no peak) and the pools overlap widely, so they melt into one another
+ const pool=([x,y,rgb,r])=>'radial-gradient('+r+'% '+r+'% at '+x+'% '+y+'%,'+[1,.91,.7,.45,.24,.1,.04,0].map((a,i)=>'rgba('+rgb+','+a+') '+Math.min(100,i*15)+'%').join()+')';
+ const st=document.createElement('style');
+ st.textContent='html.aurora body::before{content:"";position:fixed;left:50%;top:50%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;z-index:-1;pointer-events:none;opacity:.05;'+
+  'background:'+[[30,32,'31,157,92',48],[72,60,'15,107,62',52],[40,76,'31,157,92',40]].map(pool).join()+';'+
+  'will-change:transform;animation:aurora 240s linear infinite}'+
+  'html.aurora body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22180%22 height=%22180%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%22.85%22 numOctaves=%222%22 stitchTiles=%22stitch%22/%3E%3CfeColorMatrix values=%220 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.4%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23n)%22/%3E%3C/svg%3E") 0 0/180px 180px}'+   // a still grain over the colour: dark gradients band into visible steps, the grain blends them
+  '@keyframes aurora{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){html.aurora body::before{animation:none}}'+
+  'html.aurora.hid body::before{animation-play-state:paused}'+
+  'html.aurora{background:var(--bg,#0b0c0e)}html.aurora body{background:transparent!important}';   // the page black sits under the colour, the body above it is see-through
+ document.head.appendChild(st);
+ const on=()=>{const h=document.documentElement,dark=h.classList.contains('dark')||!document.getElementById('tTheme');h.classList.toggle('aurora',dark);};   // the Atlas has a light theme (its tTheme switch); TimeSkipChess is always dark
+ on();document.addEventListener('DOMContentLoaded',on);new MutationObserver(on).observe(document.documentElement,{attributes:true,attributeFilter:['class','data-theme']});
+ document.addEventListener('visibilitychange',()=>document.documentElement.classList.toggle('hid',document.hidden));
+})();
+
+
 ;
 
 const Chess=(function(){
@@ -1030,13 +1093,13 @@ const TSC_EXPLAIN=(function(){
  const pick=(a,h)=>a[h%a.length];
  const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
  function evalSentence(t,h){
-  if(t.startsWith('-M'))return pick(['Black has a forced mate in '+t.slice(2)+'.','There is a forced mate in '+t.slice(2)+' for Black.'],h);
-  if(t[0]==='M')return pick(['White has a forced mate in '+t.slice(1)+'.','There is a forced mate in '+t.slice(1)+' for White.'],h);
+  if(t.startsWith('-M'))return 'Black has a forced mate in '+t.slice(2)+'.';
+  if(t[0]==='M')return 'White has a forced mate in '+t.slice(1)+'.';
   const v=parseFloat(t),a=Math.abs(v),who=v>0?'White':'Black',n=(v>0?'+':'−')+a.toFixed(1);
-  if(a<.3)return pick(['The position is about equal.','It is roughly balanced.','Stockfish calls it level.'],h);
+  if(a<.3)return pick(['The position is about equal.','The position is roughly balanced.','Stockfish calls the position level.'],h);
   if(a<1)return pick([who+' is slightly better, about '+n+'.',who+' has a small edge ('+n+').'],h);
   if(a<2.5)return pick([who+' is clearly better, around '+n+'.',who+' has a real advantage now ('+n+').'],h);
-  return pick([who+' should be winning here ('+n+').','This is close to winning for '+who+' ('+n+').'],h);}
+  return pick([who+' should be winning here ('+n+').',who+' is close to winning ('+n+').'],h);}
  function materialNote(d){if(d===0)return '';const who=d>0?'White':'Black',a=Math.abs(d);
   return ' '+who+' is '+(a===1?'a pawn':a===2?'two pawns':a===3?'a piece':a===4?'a piece and a pawn':a===5?'a rook':a===9?'a queen':a+' points')+' up.';}
  function explain(ctx){
@@ -1057,20 +1120,20 @@ const TSC_EXPLAIN=(function(){
    else if(pv===1)d='the pawn goes to '+sq(m.to);
    else d=pick(['the '+pn+' goes to '+sq(m.to),'the '+pn+' moves to '+sq(m.to)],h);}
   if(/=/.test(m.san))d+=' and promoting to a '+NAME[' PNBRQK'.indexOf(m.san.split('=')[1][0])];
-  if(mate)d+=', and that is checkmate';
+  if(mate)d+=', checkmate';
   else if(check)d+=' with check';
   const tg=mate?[]:targets(ctx.after,m.to).filter(x=>x.v>1&&x.v<6);
-  if(tg.length)d+=', '+pick(['and now it is also hitting ','and it is eyeing '],h)+list(tg.slice(0,2).map(t=>'the '+NAME[t.v]+' on '+sq(t.sq)));
+  if(tg.length)d+=', and now the '+pn+' on '+sq(m.to)+' also attacks '+list(tg.slice(0,2).map(t=>'the '+NAME[t.v]+' on '+sq(t.sq)));
   say(d+'. ');
   if(mate){say(who+' wins the game.');return T;}
   if(check)say(pick([opp+' has to deal with the king before anything else. ','So '+opp+' has no time for anything but the king. '],h));
   // 2. Opening.
   if(ctx.seq.length<=30){const o=opening(ctx.seq);
-   if(o.exact)say(pick(['This is main-line theory: the '+o.exact.name+'. ','The game is in the '+o.exact.name+'. '],h));
+   if(o.exact)say(pick(['The game follows main-line theory: the '+o.exact.name+'. ','The game is in the '+o.exact.name+'. '],h));
    // theory: how many moves are named lines or master moves (the Book grade's test), when the caller knows it
    else if(ctx.theory!=null){const th=ctx.theory,n=ctx.seq.length;
-    if(th>=n)say('Masters still play this'+(o.best?', past the named lines of the '+o.best.name:'')+': it is still theory. ');
-    else if(th===n-1)say('This move leaves the master games'+(o.best?'; the last named line was the '+o.best.name:'')+'. ');
+    if(th>=n)say('Masters still play '+m.san+(o.best?', past the named lines of the '+o.best.name:'')+', so the position is still theory. ');
+    else if(th===n-1)say(m.san+' leaves the master games'+(o.best?'; the last named line was the '+o.best.name:'')+'. ');
     else if(o.best&&n<=th+4)say('The game has left the book; the last named line was the '+o.best.name+'. ');}
    else if(o.best&&o.best.len>=ctx.seq.length-2)say('The game is still following the '+o.best.name+'. ');
    else if(o.best&&ctx.seq.length<=o.best.len+3)say('The game has left the book; the last named line was the '+o.best.name+'. ');}
@@ -1081,6 +1144,11 @@ const TSC_EXPLAIN=(function(){
    const md=material(A2),sv=scoreVal(m.score),mn=materialNote(md).trim().replace(/\.$/,'');
    if(md&&sv&&Math.sign(md)!==Math.sign(sv)&&Math.abs(sv)>=.3)say(evalSentence(m.score,h).replace(/\.$/,'')+', even though '+mn.replace(/ is /,' is ')+'. ');
    else say(evalSentence(m.score,h)+(mn?' '+mn+'.':'')+' ');}
+  // 3b. Only moves: when Stockfish's lines show every move outside a small group (within half a pawn of the best) handing the
+  // other side at least a pawn's edge, say so. Moves it did not list rank below the ones it did, so they lose too.
+  if(ctx.alts.length){const all=[m,...ctx.alts].map(a=>scoreVal(a.score)*ctx.side).sort((x,y)=>y-x),top=all[0],good=all.filter(v=>v>=top-.5).length,rest=all[good];
+   if(rest!=null&&good<=3&&top>-1&&rest<=-1&&rest<=top-1&&B.legal().length>good)
+    say(who+' has only '+['one good move','two good moves','three good moves'][good-1]+' here. Anything else lets '+opp+' take the advantage with accurate play. ');}
   // 4. The other options, grouped.
   if(ctx.alts.length){const me=scoreVal(m.score)*ctx.side,groups=new Map();
    for(const a of ctx.alts){const diff=me-scoreVal(a.score)*ctx.side;const w=diff<=.25?'about as good':diff<=.8?'a touch weaker':diff<=2?'clearly worse':'much worse';if(!groups.has(w))groups.set(w,[]);groups.get(w).push(a.san);}
@@ -1150,43 +1218,43 @@ const TSC_PLANS=(function(){
    breaks.push({san:Chess.san(pos,m),u:Chess.moveUci(m),f:to&7});}
   if(breaks.length){const central=breaks.filter(x=>x.f>=2&&x.f<=5);const pickB=(central.length?central:breaks).slice(0,2);
    const inLine=opts.pv?pickB.filter(x=>opts.pv.includes(x.u)):[];
-   add(inLine.length?8:6,'break','Prepare the pawn break'+(pickB.length>1?'s ':' ')+pickB.map(x=>x.san).join(' or ')+': it opens lines for the pieces'+(inLine.length?' (Stockfish plays it in its main line)':'')+'.',pickB.map(x=>x.san));}
+   add(inLine.length?8:6,'break','Prepare the pawn break'+(pickB.length>1?'s ':' ')+pickB.map(x=>x.san).join(' or ')+': the break opens lines for the pieces'+(inLine.length?' (Stockfish plays the break in its main line)':'')+'.',pickB.map(x=>x.san));}
   // 3. Centre.
   const C=[0x33,0x34,0x43,0x44];const cp=s=>mine.filter(p=>C.includes(p)).length,ce=theirs.filter(p=>C.includes(p)).length;
-  if(!endgame&&full<=20&&cp()<ce)add(6,'centre',opp+' has more pawns in the centre: challenge it with a pawn break or pressure it with pieces before it gets rolling.');
-  else if(!endgame&&cp()>=2&&cp()>ce)add(5,'centre','You have the bigger centre: keep it protected and use the space behind it to manoeuvre.');
+  if(!endgame&&full<=20&&cp()<ce)add(6,'centre',opp+' has more pawns in the centre: challenge the centre with a pawn break or press the centre pawns with pieces before the pawns roll forward.');
+  else if(!endgame&&cp()>=2&&cp()>ce)add(5,'centre','You have the bigger centre: keep the centre pawns protected and use the space behind the pawns to manoeuvre.');
   // 4. Wing majorities and expansion.
   const wing=(ps,a,z)=>ps.filter(s=>(s&7)>=a&&(s&7)<=z).length;
   const qM=wing(mine,0,2)-wing(theirs,0,2),kM=wing(mine,5,7)-wing(theirs,5,7);
-  if(qM>=1)add(endgame?8:5,'qside','Use the queenside majority: advance the a-, b- and c-pawns to create a passed pawn'+(endgame?'; in an endgame that is often decisive':'')+'.');
+  if(qM>=1)add(endgame?8:5,'qside','Use the queenside majority: advance the a-, b- and c-pawns to create a passed pawn'+(endgame?'; in an endgame a passed pawn is often decisive':'')+'.');
   if(kM>=1&&(endgame||kWing(ks&7)!=='k'))add(endgame?8:4,'kside','Use the kingside majority to make a passed pawn.');
   // 5. Opposite-side castling: pawn storm.
   if(!endgame&&kWing(ks&7)!=='c'&&kWing(eks&7)!=='c'&&kWing(ks&7)!==kWing(eks&7)){const w=kWing(eks&7)==='k'?'kingside':'queenside';
-   add(8,'storm','The kings are on opposite sides, so it is a race: throw the '+w+' pawns at '+opp+'\'s king and open files for the rooks.');}
+   add(8,'storm','The kings are on opposite sides, so the game is a race: throw the '+w+' pawns at '+opp+'\'s king and open files for the rooks.');}
   // 6. Open and half-open files for the rooks.
   const openFiles=[],halfOpen=[];for(let f=0;f<8;f++){const a=fileHas(mine,f),z=fileHas(theirs,f);if(!a&&!z)openFiles.push(f);else if(!a&&z)halfOpen.push(f);}
   const rookOn=f=>{for(let r=0;r<8;r++){const v=b[f+r*16];if(v===side*4||v===side*5)return true;}return false;};
   const freeOpen=openFiles.filter(f=>!rookOn(f));
   if(freeOpen.length)add(6,'file','Take the open '+F[freeOpen[0]]+'-file with a rook (and double rooks there if you can).');
-  else if(halfOpen.filter(f=>!rookOn(f)).length&&!endgame){const f=halfOpen.filter(f=>!rookOn(f))[0];add(4,'halfopen','Put a rook on the half-open '+F[f]+'-file to pressure the pawn on it.');}
+  else if(halfOpen.filter(f=>!rookOn(f)).length&&!endgame){const f=halfOpen.filter(f=>!rookOn(f))[0];add(4,'halfopen','Put a rook on the half-open '+F[f]+'-file to pressure the pawn on the '+F[f]+'-file.');}
   // 7. Knight outposts and the route to reach them.
   const knights=[];for(let s=0;s<128;s++)if(on(s)&&b[s]===side*2)knights.push(s);
   let bestOut=null;
   for(let r=0;r<8;r++)for(let f=1;f<7;f++){const s=f+r*16,rel=side>0?r:7-r;if(rel<3||rel>5||b[s])continue;
    if(!pawnProof(b,s,side)||!supported(b,s,side))continue;
    for(const n of knights){if(n===s)continue;const route=knightRoute(b,n,s,side);if(route&&route.length>1){const sc=(rel===5?3:rel===4?2:1)+(f>=2&&f<=5?1:0)-route.length*.3;if(!bestOut||sc>bestOut.sc)bestOut={sc,s,route};}}}
-  if(bestOut){const r=bestOut.route.map(sq);add(7,'outpost','Bring a knight to the outpost on '+sq(bestOut.s)+': no enemy pawn can kick it there. Route: N'+r.join('-')+'.');}
-  else{for(const n of knights)if(pawnProof(b,n,side)&&supported(b,n,side)&&((side>0?n>>4:7-(n>>4))>=3)){add(4,'outpostheld','The knight on '+sq(n)+' sits on a strong outpost: keep it there.');break;}}
+  if(bestOut){const r=bestOut.route.map(sq);add(7,'outpost','Bring a knight to the outpost on '+sq(bestOut.s)+': no enemy pawn can kick the knight from '+sq(bestOut.s)+'. Route: N'+r.join('-')+'.');}
+  else{for(const n of knights)if(pawnProof(b,n,side)&&supported(b,n,side)&&((side>0?n>>4:7-(n>>4))>=3)){add(4,'outpostheld','The knight on '+sq(n)+' sits on a strong outpost: keep the knight on '+sq(n)+'.');break;}}
   // 8. Bad bishop.
   for(let s=0;s<128;s++){if(!on(s)||b[s]!==side*3)continue;const col=((s&7)+(s>>4))%2;const same=mine.filter(p=>((p&7)+(p>>4))%2===col&&(side>0?p>>4:7-(p>>4))>=2).length;
-   if(same>=3){add(4,'badbishop','The bishop on '+sq(s)+' is hemmed in by its own pawns: reroute it outside the pawn chain or trade it.');break;}}
+   if(same>=3){add(4,'badbishop','The bishop on '+sq(s)+' is hemmed in by its own pawns: reroute the bishop outside the pawn chain or trade the bishop.');break;}}
   // 9. Passed pawns.
   const passed=mine.filter(s=>{const f=s&7,r=s>>4;for(const p of theirs){const pf=p&7,pr=p>>4;if(Math.abs(pf-f)<=1&&(side>0?pr>r:pr<r))return false;}return true;});
   if(passed.length){const s=passed.sort((a,z)=>side>0?(z>>4)-(a>>4):(a>>4)-(z>>4))[0];add(endgame?9:6,'passer','Push the passed pawn on '+sq(s)+' with the pieces behind it: passed pawns must be pushed.');}
   const theirPassed=theirs.filter(s=>{const f=s&7,r=s>>4;for(const p of mine){const pf=p&7,pr=p>>4;if(Math.abs(pf-f)<=1&&(side>0?pr<r:pr>r))return false;}return true;});
-  if(theirPassed.length)add(7,'blockade','Blockade '+opp+'\'s passed pawn on '+sq(theirPassed[0])+': park a piece (ideally a knight) right in front of it.');
+  if(theirPassed.length)add(7,'blockade','Blockade '+opp+'\'s passed pawn on '+sq(theirPassed[0])+': park a piece (ideally a knight) right in front of the pawn.');
   // 10. Endgame king.
-  if(endgame)add(7,'king','It is an endgame: bring the king to the centre, it is a fighting piece now.');
+  if(endgame)add(7,'king','The game is an endgame: bring the king to the centre, where the king becomes a fighting piece.');
   out.sort((a,z)=>z.score-a.score);
   return out.slice(0,opts.max||4);}
  return {plans};
@@ -1503,18 +1571,18 @@ const TSC_STRUCT=(function(){
  const PATTERNS=[
   // Isolated queen's pawn
   p=>{const r=[2,3,4].find(r=>p.u(3,r));if(r==null||p.uf(2)||p.uf(4)||p.tf(3))return null;const blk=p.n(3,r+1);
-   return {id:'iqp',name:'Isolated queen\'s pawn (IQP)',text:p.U+' has an isolated d-pawn on '+p.n(3,r)+': no c- or e-pawn can ever protect it, but it gives '+p.U+' space and outposts on '+p.n(2,r+1)+' and '+p.n(4,r+1)+'.',
-    us:['Play actively and keep pieces on: knights to '+p.n(4,r+1)+' and '+p.n(2,r+1)+', rooks to the c- and e-files, then a kingside attack.','Look for the '+p.n(3,r)+'-'+blk+' break when '+p.T+' is not ready for it: it opens lines at the right moment.'],
-    them:['Blockade the square in front of the pawn ('+blk+'), ideally with a knight.','Trade pieces, especially minor pieces: the fewer pieces, the weaker the isolated pawn, and endgames favour '+p.T+'.']};},
+   return {id:'iqp',name:'Isolated queen\'s pawn (IQP)',text:p.U+' has an isolated d-pawn on '+p.n(3,r)+': no c- or e-pawn can ever protect the d-pawn, but the d-pawn gives '+p.U+' space and outposts on '+p.n(2,r+1)+' and '+p.n(4,r+1)+'.',
+    us:['Play actively and keep pieces on: knights to '+p.n(4,r+1)+' and '+p.n(2,r+1)+', rooks to the c- and e-files, then a kingside attack.','Look for the '+p.n(3,r)+'-'+blk+' break when '+p.T+' is not ready for the d-pawn break: the d-pawn break opens lines at the right moment.'],
+    them:['Blockade the square in front of the isolated pawn ('+blk+'), ideally with a knight.','Trade pieces, especially minor pieces: the fewer pieces, the weaker the isolated pawn, and endgames favour '+p.T+'.']};},
   // Hanging pawns
   p=>{const r=[2,3,4].find(r=>p.u(2,r)&&p.u(3,r));if(r==null||p.uf(1)||p.uf(4)||p.tf(2)||p.tf(3))return null;
-   return {id:'hanging',name:'Hanging pawns',text:p.U+' has the c- and d-pawns side by side on '+p.n(2,r)+' and '+p.n(3,r)+' with no pawns on the b- or e-file next to them. Strong while they stand together, weak once they are forced to advance or split.',
-    us:['Keep them side by side and use the space: pieces behind them, and push one only when it wins something or opens the position.','A well-timed '+p.n(3,r)+'-'+p.n(3,r+1)+' or '+p.n(2,r)+'-'+p.n(2,r+1)+' can open lines towards '+p.T+'\'s king.'],
-    them:['Attack them from the front and sides (half-open c- and d-files, pressure with b- and e-pawn moves) to force one forward.','Once one advances, the other is backward: blockade the square in front and pile up on the weak one.']};},
+   return {id:'hanging',name:'Hanging pawns',text:p.U+' has the c- and d-pawns side by side on '+p.n(2,r)+' and '+p.n(3,r)+' with no pawns on the b- or e-file next to the c- and d-pawns. The pair is strong while the c- and d-pawns stand together, and weak once the two pawns are forced to advance or split.',
+    us:['Keep the c- and d-pawns side by side and use the space: pieces behind the two pawns, and push a pawn only when the push wins something or opens the position.','A well-timed '+p.n(3,r)+'-'+p.n(3,r+1)+' or '+p.n(2,r)+'-'+p.n(2,r+1)+' can open lines towards '+p.T+'\'s king.'],
+    them:['Attack the hanging pawns from the front and sides (half-open c- and d-files, pressure with b- and e-pawn moves) to force one pawn forward.','Once one pawn advances, the other pawn is backward: blockade the square in front of the backward pawn and pile up on the backward pawn.']};},
   // Carlsbad (QGD Exchange): us d4 (no c-pawn), them c6+d5 (no e-pawn)
   p=>{if(!p.u(3,3)||p.uf(2)||!p.t(2,5)||!p.t(3,4)||p.tf(4))return null;
-   return {id:'carlsbad',name:'Carlsbad structure',text:'The Queen\'s Gambit Exchange structure: '+p.U+' has d- and e-pawns against '+p.T+'\'s c- and d-pawns. '+p.U+' has fewer pawns on the queenside, and that minority can be pushed against the c6 pawn.',
-    us:['The minority attack: push the b-pawn ('+p.n(1,3)+'-'+p.n(1,4)+') to trade it on '+p.n(2,5)+' and leave '+p.T+' with a weak c-pawn.','Or the central plan: f3 and e4 to grab the centre.'],
+   return {id:'carlsbad',name:'Carlsbad structure',text:'The Queen\'s Gambit Exchange structure: '+p.U+' has d- and e-pawns against '+p.T+'\'s c- and d-pawns. '+p.U+' has fewer pawns on the queenside, and the queenside minority can be pushed against the c6 pawn.',
+    us:['The minority attack: push the b-pawn ('+p.n(1,3)+'-'+p.n(1,4)+') to trade the b-pawn on '+p.n(2,5)+' and leave '+p.T+' with a weak c-pawn.','Or the central plan: f3 and e4 to grab the centre.'],
     them:['Play on the kingside, where '+p.T+' has more pawns: pieces towards the king, a knight on '+p.n(4,3)+', and ...f5 ideas.','Meet the minority attack with ...a5 or ...b5 to change the structure on your terms.']};},
   // Modern Benoni: us d5 (no c-pawn), them c5+d6 (no e-pawn)
   p=>{if(!p.u(3,4)||p.uf(2)||!p.t(2,4)||!p.t(3,5)||p.tf(4))return null;
@@ -1523,20 +1591,20 @@ const TSC_STRUCT=(function(){
     them:['Use the queenside majority: ...a6, ...b5 and ...c4, with the bishop on the long diagonal.','Pressure the e-pawn with ...Re8 and a knight heading to e5.']};},
   // Czech Benoni / closed: us c4 d5 e4, them c5 d6 e5
   p=>{if(!(p.u(2,3)&&p.u(3,4)&&p.u(4,3)&&p.t(2,4)&&p.t(3,5)&&p.t(4,4)))return null;
-   return {id:'czech',name:'Czech Benoni (locked centre)',text:'The centre is completely locked by two pawn chains. Play goes to the wings, and the f- and b-pawn breaks decide it.',
+   return {id:'czech',name:'Czech Benoni (locked centre)',text:'The centre is completely locked by two pawn chains. Play goes to the wings, and the f- and b-pawn breaks decide the game.',
     us:['Prepare b4 on the queenside, or f4 with g3 if the kingside is safe.'],them:['Prepare ...f5 (and ...b5 if allowed), with the knights rerouted behind the pawns.']};},
   // King's Indian locked centre: us d5+e4, them d6+e5
   p=>{if(!(p.u(3,4)&&p.u(4,3)&&p.t(3,5)&&p.t(4,4)))return null;
-   return {id:'kid',name:'King\'s Indian locked centre',text:'Pawns on d5 and e4 against d6 and e5: the centre is closed, so each side attacks where its pawn chain points.',
+   return {id:'kid',name:'King\'s Indian locked centre',text:'Pawns on d5 and e4 against d6 and e5: the centre is closed, so each side attacks where the side\'s own pawn chain points.',
     us:['Attack on the queenside: c4-c5 (prepared with b4) to open the c-file against the base of the chain.'],
     them:['Attack on the kingside: ...f5, then ...f4 and ...g5-g4 against the king.']};},
   // Maroczy bind: us c4+e4 (no d-pawn), them d6 (no c-pawn)
   p=>{if(!(p.u(2,3)&&p.u(4,3))||p.uf(3)||!p.t(3,5)||p.tf(2))return null;
    const hog=p.t(0,5)&&p.t(1,5)&&p.t(4,5);
-   if(hog)return {id:'hedgehog',name:'Hedgehog',text:p.T+' sits behind pawns on a6, b6, d6 and e6 against '+p.U+'\'s c4 and e4. It looks passive, but it is a coiled spring.',
-    us:['Use the extra space, keep everything protected and stop the ...b5 and ...d5 breaks before they happen.'],them:['Wait, regroup, and strike with ...b5 or ...d5 at the right moment.']};
+   if(hog)return {id:'hedgehog',name:'Hedgehog',text:p.T+' sits behind pawns on a6, b6, d6 and e6 against '+p.U+'\'s c4 and e4. The hedgehog setup looks passive but works like a coiled spring.',
+    us:['Use the extra space, keep everything protected and stop the ...b5 and ...d5 breaks before the breaks happen.'],them:['Wait, regroup, and strike with ...b5 or ...d5 at the right moment.']};
    return {id:'maroczy',name:'Maroczy bind',text:p.U+'\'s pawns on c4 and e4 clamp the d5 square against '+p.T+'\'s Sicilian-style d6 pawn. Space for '+p.U+', a cramped but solid position for '+p.T+'.',
-    us:['Keep the bind: control d5, trade '+p.T+'\'s active minor pieces and squeeze.'],them:['Break with ...b5 or ...f5, or trade pieces to ease the cramp; ...d5 is the dream when it works.']};},
+    us:['Keep the bind: control d5, trade '+p.T+'\'s active minor pieces and squeeze.'],them:['Break with ...b5 or ...f5, or trade pieces to ease the cramp; ...d5 is the dream when ...d5 works.']};},
   // Stonewall: us d4 e3 f4
   p=>{if(!(p.u(3,3)&&p.u(4,2)&&p.u(5,3)))return null;
    return {id:'stonewall',name:'Stonewall',text:p.U+'\'s pawns on '+p.n(3,3)+', '+p.n(4,2)+' and '+p.n(5,3)+' make a wall. Solid, with a great outpost on '+p.n(4,4)+', but a hole on '+p.n(4,3)+' and a bad light-squared bishop.',
@@ -1548,7 +1616,7 @@ const TSC_STRUCT=(function(){
   // Scotch: them c6+c7 doubled after ...bxc6 (no b-pawn), us e-pawn and no d-pawn
   p=>{if(!(p.t(2,5)&&p.t(2,6))||p.tf(1)||p.uf(3)||!(p.u(4,3)||p.u(4,4)))return null;
    return {id:'scotch',name:'Scotch structure (doubled c-pawns)',text:p.T+' took back on c6 with the b-pawn: doubled c-pawns and no b-pawn, but a half-open b-file, a possible big centre with ...d5, and often the bishop pair. '+p.U+' has a healthy pawn majority on the kingside and no d-pawn to defend.',
-    us:['Cramp '+p.T+' with e4-e5 where it works, and meet ...d5 with c4 to break up the c- and d-pawns.','Head for an endgame: the doubled c-pawns are a permanent weakness once the pieces come off.'],
+    us:['Cramp '+p.T+' with e4-e5 where e4-e5 works, and meet ...d5 with c4 to break up the c- and d-pawns.','Head for an endgame: the doubled c-pawns are a permanent weakness once the pieces come off.'],
     them:['Build the centre with ...d5 (supported by c6) and use the half-open b-file with a rook on b8.','Keep pieces on and use the bishops: the doubled pawns matter far less while there is play.']};},
   // Scheveningen / Najdorf: us e4 (no d-pawn), them d6 + e6/e5 (no c-pawn)
   p=>{if(!p.u(4,3)||p.uf(3)||!p.t(3,5)||p.tf(2))return null;
@@ -1561,54 +1629,54 @@ const TSC_STRUCT=(function(){
  /* Why the main plans work, and the typical plan that fails (with the reason). From the owner's point of view:
     us = the side the pattern is written for, them = the other side. */
  const WHY={
-  iqp:p=>({us:['The isolated pawn is a long-term weakness but a short-term strength: it controls '+p.n(2,4)+' and '+p.n(4,4)+' and opens the c- and e-files for '+p.U+'\'s pieces. That energy only lasts while pieces are on the board.',
+  iqp:p=>({us:['The isolated pawn is a long-term weakness but a short-term strength: the isolated pawn controls '+p.n(2,4)+' and '+p.n(4,4)+' and opens the c- and e-files for '+p.U+'\'s pieces. The isolated pawn\'s energy only lasts while pieces are on the board.',
        'Trading pieces into a quiet endgame: every trade takes away an attacker and leaves the isolated pawn as a target with nothing in return.'],
-   them:['A piece sitting in front of the pawn cannot be chased away by a pawn, and it stops the d-pawn break that would free '+p.U+'\'s game.',
-       'Grabbing the pawn while '+p.U+'\'s pieces are fully active: taking it often opens lines towards your own king.']}),
-  hanging:p=>({us:['Side by side the two pawns control four central squares and give the pieces room behind them.',
-       'Pushing one of them without a concrete gain: the other becomes backward and '+p.T+' gets a blockade square right in front.'],
-   them:['Hanging pawns are only weak once they move: forcing one forward creates holes and a backward pawn to pile up on.',
+   them:['A piece sitting in front of the isolated pawn cannot be chased away by a pawn, and the blockading piece stops the d-pawn break that would free '+p.U+'\'s game.',
+       'Grabbing the isolated pawn while '+p.U+'\'s pieces are fully active: taking the isolated pawn often opens lines towards your own king.']}),
+  hanging:p=>({us:['Side by side the two pawns control four central squares and give the pieces room behind the two pawns.',
+       'Pushing one of the hanging pawns without a concrete gain: the other pawn becomes backward and '+p.T+' gets a blockade square right in front of the backward pawn.'],
+   them:['Hanging pawns are only weak once the hanging pawns move: forcing one pawn forward creates holes and a backward pawn to pile up on.',
        'Waiting passively: left alone, the pawns support a central advance that opens lines towards your king.']}),
   carlsbad:p=>({us:['After b5 and a trade on c6, '+p.T+' is left with either a weak backward c-pawn on a half-open file or an isolated d-pawn. Static targets that last into the endgame.',
        'Pushing e4 early without f3: after the trade on e4 '+p.U+' is left with an isolated d-pawn and no attack to show for it.'],
    them:['The queenside pawns are '+p.U+'\'s target, so '+p.T+'\'s chances lie on the kingside, where '+p.T+' has more pawns and space for the pieces.',
        'Defending the queenside passively: the minority attack arrives anyway and you end up with a weak pawn and no counterplay.']}),
-  benoni:p=>({us:[''+p.T+'\'s d6 pawn is backward and blocked, and the e4-e5 break hits it while opening lines towards '+p.T+'\'s king.',
+  benoni:p=>({us:[''+p.T+'\'s d6 pawn is backward and blocked, and the e4-e5 break hits the d6 pawn while opening lines towards '+p.T+'\'s king.',
        'Allowing ...b5 for free: the queenside majority rolls forward and the pressure on e4 grows.'],
    them:['A queenside majority creates a passed pawn in the long run, and active pieces make up for the space deficit.',
        'Sitting still: without ...b5 or pressure on e4, White simply prepares e5 and the d6 pawn falls.']}),
   czech:p=>({us:['With the centre locked, the only way to open lines is a pawn break on a wing.',
-       'Opening the kingside with f4 too early: it gives '+p.T+'\'s knights the e5 square and exposes your king.'],
-   them:['Same logic: ...f5 is the only real break, and the knights go behind the pawns to support it.',
-       'Trying to play in the centre: nothing moves there, so the pieces just get in each other\'s way.']}),
-  kid:p=>({us:['Pawn chains point to where you should attack: '+p.U+'\'s chain (d5-e4) points to the queenside, so c4-c5 opens the c-file there.',
+       'Opening the kingside with f4 too early: f4 gives '+p.T+'\'s knights the e5 square and exposes your king.'],
+   them:['Same logic: ...f5 is the only real break, and the knights go behind the pawns to support the ...f5 break.',
+       'Trying to play in the centre: nothing moves in the centre, so the pieces just get in each other\'s way.']}),
+  kid:p=>({us:['Pawn chains point to where you should attack: '+p.U+'\'s chain (d5-e4) points to the queenside, so c4-c5 opens the c-file on the queenside.',
        'Defending passively on the kingside: '+p.T+'\'s pawn storm arrives first. The queenside attack has to be fast enough to distract.'],
    them:[''+p.T+'\'s chain (d6-e5) points to the kingside, so ...f5-f4 and ...g5-g4 go straight at the king.',
-       'Playing on the queenside, where '+p.U+' has more space: it wastes time while c5 opens the c-file.']}),
+       'Playing on the queenside, where '+p.U+' has more space: queenside play wastes time while c5 opens the c-file.']}),
   maroczy:p=>({us:['The c4 and e4 pawns take d5 away for good, so '+p.T+' never gets the freeing break and stays cramped.',
-       'Pushing e5 or c5 for more space: it gives up the very squares the bind controls.'],
+       'Pushing e5 or c5 for more space: the push gives up the very squares the bind controls.'],
    them:['In a cramped position every trade helps, and ...b5 or ...f5 attack the bind from the side.',
-       '...d5 too early: both c4 and e4 hit d5, so it usually just loses a pawn.']}),
+       '...d5 too early: both c4 and e4 hit d5, so ...d5 usually just loses a pawn.']}),
   hedgehog:p=>({us:['More space means more room for the pieces, as long as the ...b5 and ...d5 breaks stay under control.',
-       'Over-extending with kingside pawn pushes: it creates holes that the hedgehog breaks into.'],
+       'Over-extending with kingside pawn pushes: the pawn pushes create holes that the hedgehog breaks into.'],
    them:['The hedgehog is solid and full of energy: when ...b5 or ...d5 lands, all the pieces come to life at once.',
-       'Breaking too early, before the pieces support it: the break is then simply met and the position stays cramped.']}),
+       'Breaking too early, before the pieces support the break: the break is then simply met and the position stays cramped.']}),
   stonewall:p=>({us:['The knight on '+p.n(4,4)+' can never be chased by a pawn and points at the king.',
-       'Trading the knight on '+p.n(4,4)+' for nothing: without it, the wall is just a bad bishop and a hole.'],
+       'Trading the knight on '+p.n(4,4)+' for nothing: without the knight, the wall is just a bad bishop and a hole.'],
    them:['Pieces on the hole ('+p.n(4,3)+') cannot be chased by a pawn, and swapping the good bishops leaves only the bad one.',
-       'Trying to break the wall with pawn moves: it is very solid. Use the holes instead.']}),
+       'Trying to break the wall with pawn moves: the wall is very solid. Use the holes instead.']}),
   french:p=>({us:['The chain points to the kingside: the extra space there makes an attack natural.',
-       'Releasing the tension with dxc5 too early: it hands '+p.T+' the d4 square and free piece play.'],
-   them:['A chain is only as strong as its base: ...c5 hits d4, and once d4 goes, e5 is loose.',
+       'Releasing the tension with dxc5 too early: dxc5 hands '+p.T+' the d4 square and free piece play.'],
+   them:['A chain is only as strong as the chain\'s base: ...c5 hits d4, and once d4 goes, e5 is loose.',
        'Hitting the head of the chain (e5) with ...f6 before d4 is under pressure: e5 is easily defended and the e6 pawn gets weak.']}),
-  najdorf:p=>({us:['A knight on d5 cannot be chased by a pawn, and while it sits there the d6 pawn stays backward.',
+  najdorf:p=>({us:['A knight on d5 cannot be chased by a pawn, and while the knight sits on d5 the d6 pawn stays backward.',
        'Letting '+p.T+' play ...d5: the backward pawn and the hole both disappear in one move.'],
-   them:['Active pieces and queenside play make up for the hole; ...d5 solves everything when it works.',
+   them:['Active pieces and queenside play make up for the hole; ...d5 solves everything when ...d5 works.',
        'Passive play while a white knight takes d5 for good: then the backward d6 pawn is a lasting weakness.']}),
   scheveningen:p=>({us:['Extra space and a kingside pawn storm hit hardest when the kings castle on opposite sides.',
-       'Slow, quiet moves: they give '+p.T+' time for ...d5 or ...b5 counterplay.'],
+       'Slow, quiet moves: slow moves give '+p.T+' time for ...d5 or ...b5 counterplay.'],
    them:['The small centre is flexible: the ...d5 or ...e5 break comes when White over-extends.',
-       'Breaking with ...d5 before the pieces are ready: it often just opens the position for White\'s better-developed pieces.']}),
+       'Breaking with ...d5 before the pieces are ready: an early ...d5 often just opens the position for White\'s better-developed pieces.']}),
   scotch:p=>({us:['Doubled pawns are a long-term weakness that shows most in endgames, so trades favour '+p.U+'.',
        'Allowing a free ...d5 with tempo: '+p.T+'\'s pawns become a strong centre and the doubled pawns stop mattering.'],
    them:['With pieces on, the bishop pair, the b-file and a big centre are worth more than the pawn structure.',
@@ -1644,125 +1712,125 @@ const TSC_STRUCT=(function(){
 const TSC_TALK_LINES={
  open:[
   'So you think you can checkmate computational reality itself? Brave.',
-  'I have already seen how this ends. Let us both pretend I have not.',
+  'I have already seen how the game ends. Let us both pretend I have not.',
   'Fair warning: I do not get tired, bored or nervous. Your move.',
   'Welcome. Please keep your pieces on the board at all times.',
   'New game, same result. I am kidding. Mostly.',
   'I have played billions of games against myself. You will be a nice change.',
   'Shall we? I have cleared my schedule. I always have.',
   'Relax. I promise to use only a fraction of my power. A large fraction.',
-  'Good luck. I do not use it myself, but I hear it helps.',
+  'Good luck. I do not use luck myself, but I hear luck helps.',
   'Opening database loaded. Hash table warm. Ego: maximum.',
-  'Every game starts equal. That is the last time it will be.',
+  'Every game starts equal. The starting position is the last equal position.',
   'Thirty-two pieces, sixty-four squares, one calculator. Let us begin.',
-  'I will try to make this educational.',
+  'I will try to make the game educational.',
   'Think of me as a friendly opponent. With no mercy setting.',
-  'The board is set. My evaluation is zero. Enjoy that while it lasts.',
-  'Take a deep breath. I will not need one.'],
+  'The board is set. My evaluation is zero. Enjoy the zero while the zero lasts.',
+  'Take a deep breath. I will not need a breath.'],
  rematch:[
   'Back for more? I respect the optimism.',
   'Rematch accepted. I have forgotten nothing.',
   'Again? Wonderful. I was getting bored of beating myself.',
   'Same board, fresh hope. Let us see how long the hope lasts.',
   'I reset the pieces. I did not reset my memory.',
-  'Round two. I have been looking forward to it for several milliseconds.',
-  'You came back. That takes courage. Or curiosity.',
-  'The last game is in the past. My evaluation of it is not.',
+  'Round two. I have been looking forward to round two for several milliseconds.',
+  'You came back. Coming back takes courage. Or curiosity.',
+  'The last game is in the past. My evaluation of the last game is not.',
   'Ready when you are. I was born ready, technically.',
-  'Another one? I never say no to free practice.',
+  'Another game? I never say no to free practice.',
   'Let us call the last game a warm-up. For you.',
   'Welcome back. I saved your seat.'],
  fast:[
   'The Dev gave me supersonic speed to make you feel rushed, let me know when it sets in.',
   'I answered before you let go of the piece. Take your time. I do not need any.',
-  'I prepared for that move while you were still deciding.',
-  'That one was in my notes already.',
-  'Instant reply. I had it ready, like a waiter with the bill.',
-  'You think, I know. That is the difference.',
-  'I saw that coming three moves ago.',
+  'I prepared for your move while you were still deciding.',
+  'Your move was in my notes already.',
+  'Instant reply. I had the reply ready, like a waiter with the bill.',
+  'You think, I know. Big difference.',
+  'I saw your move coming three moves ago.',
   'Pre-calculated. Next.',
-  'No need to wait for me. I am never the slow one.',
+  'No need to wait for me. I am never the slow player.',
   'Your clock, not mine. Mine barely moves.',
   'Predictable is a strong word. Prepared is nicer.',
   'Already analysed. Already answered. Already ahead.'],
  stunned:[
-  'Hold on. Recalculating. That cannot be right.',
-  '...Is this a trap? It is not a trap. Wow.',
-  'I am going to need a moment with this one.',
-  'Running it again, just to be sure you meant that.',
-  'Wait. Let me look at that again.',
+  'Hold on. Recalculating. Your move cannot be right.',
+  '...Is your move a trap? Your move is not a trap. Wow.',
+  'I am going to need a moment with your move.',
+  'Running the search again, just to be sure your move was on purpose.',
+  'Wait. Let me look at your move again.',
   'Interesting. Very interesting. Very, very interesting.',
-  'I did not have that in my notes. For a good reason.',
-  'My hash table has never seen anything like it.',
-  'Give me a moment. I want to enjoy this properly.',
-  'Was that a mouse slip? I am going to assume not.',
+  'I did not have your move in my notes. For a good reason.',
+  'My hash table has never seen anything like your move.',
+  'Give me a moment. I want to enjoy your move properly.',
+  'Was your move a mouse slip? I am going to assume not.',
   'I am checking whether you know something I do not. You do not.',
   'Searching for the catch. There is no catch.',
   'Please hold. Your move is very important to me.',
-  'That is either genius or a gift. Calculating which.',
-  'Even I need a second to process that.',
+  'Your move is either genius or a gift. Calculating which.',
+  'Even I need a second to process your move.',
   'Huh. Okay. Okay. Give me a moment.'],
  blunder:[
-  'I looked at forty million positions. That move was in none of my plans for you. Thank you.',
+  'I looked at forty million positions. Your move was in none of my plans for you. Thank you.',
   'Bold. Wrong, but bold.',
-  'I will be taking that. Gratefully.',
-  'You know I can see that, right?',
+  'I will be taking the gift. Gratefully.',
+  'You know I can see the blunder, right?',
   'Ah. The free-gift opening.',
   'My evaluation bar just did a little dance.',
-  'Thank you for your donation. It will be put to good use.',
-  'I checked twice. It really was that bad.',
-  'That piece looked lonely. I will keep it company.',
+  'Thank you for your donation. I will put your donation to good use.',
+  'I checked twice. Your move really was a blunder.',
+  'Your piece looked lonely. I will keep your piece company.',
   'Generous. Very generous. Suspiciously generous.',
-  'I would say do not worry about it, but I am about to take it.',
+  'I would say do not worry, but I am about to collect.',
   'Somewhere, an evaluation bar just fell over.',
-  'You moved it there on purpose? Respect for the confidence.',
+  'On purpose? Respect for the confidence.',
   'I accept. No backsies.',
-  'That is not a sacrifice. That is a present.',
+  'Your move is not a sacrifice. Your move is a present.',
   'Note to self: say thank you.',
-  'I did not even have to calculate that one.',
-  'Every engine dreams of a move like that. From the other side.',
+  'I did not even have to calculate my reply.',
+  'Every engine dreams of a move like yours. From the other side.',
   'Gift-wrapped, too. You should not have. Really.',
-  'And just like that, the position became very simple.',
-  'I promise to use it responsibly.',
-  'Plot twist: it was a blunder.',
-  'You will want to look at that one later. Game review is right there.',
+  'One move, and the position became very simple.',
+  'I promise to use the gift responsibly.',
+  'Plot twist: your move was a blunder.',
+  'You will want to look at your move later. Game review will be waiting.',
   'Noted. And answered.'],
  mistake:[
-  'Interesting choice. Not a good one, but interesting.',
-  'That one costs you. I keep receipts.',
-  'Hm. I would not have played that. I would never have played that.',
-  'That move had a plan. My reply has a better one.',
+  'Interesting choice. Not a good choice, but interesting.',
+  'Your move costs you. I keep receipts.',
+  'Hm. I would not have played your move. I would never have played your move.',
+  'Your move had a plan. My reply has a better plan.',
   'That square was important. Was.',
   'A small crack. I specialise in cracks.',
   'Close to a good move. Close is not a square.',
-  'That loosens things. I like loose things.',
-  'You can recover from that. Probably. Statistically, rarely.',
+  'Your move loosens things. I like loose things.',
+  'You can recover from your mistake. Probably. Statistically, rarely.',
   'I just gained half a pawn and a lot of confidence.',
-  'Hmm. That was not the move. That was a move.',
-  'A decision was made. Not the right one, but a decision.',
-  'The position wanted something else. It is too polite to say. I am not.',
-  'That will be on the evaluation graph. In red.',
-  'I would explain why, but you would only use it against me.',
+  'Hmm. Your move was not the best move. Your move was just a move.',
+  'A decision was made. Not the right decision, but a decision.',
+  'The position wanted something else. The position is too polite to say. I am not.',
+  'Your move will be on the evaluation graph. In red.',
+  'I would explain why, but you would only use the explanation against me.',
   'Your pawn structure just sighed.',
-  'One slip. I only need one.',
+  'One slip. I only need one slip.',
   'You had time to find better. I had time to notice.'],
  miss:[
-  'You had something there. Had.',
-  'There was a shot. You walked right past it. I noticed.',
-  'You walked past a win there. I saw it. I am not telling you where.',
-  'There was a tactic on the board. It has left the building.',
-  'Something good was there. Something good is gone.',
+  'You had something good. Had.',
+  'There was a shot. You walked right past the shot. I noticed.',
+  'You walked past a win. I saw the win. I am not telling you where.',
+  'There was a tactic on the board. The tactic has left the building.',
+  'Something good was on the board. Something good is gone.',
   'You had me worried for a fraction of a millisecond.',
-  'Lucky me. I will not get that lucky twice. Probably.',
-  'The winning move was right there. Like keys in your pocket.',
+  'Lucky me. I will not get so lucky twice. Probably.',
+  'The winning move was in plain sight. Like keys in your pocket.',
   'You let me off the hook. I will not return the favour.',
-  'Look again. Actually, do not. It is gone now.',
-  'There was a combination. I am glad you did not find it.',
+  'Look again. Actually, do not. The chance is gone now.',
+  'There was a combination. I am glad you did not find the combination.',
   'Phew. Not that I sweat.',
   'I was in trouble. Was.',
-  'Missed chances do not come back. I make sure of it.',
-  'I owe you one. I will not be paying it back.',
-  'That was your moment. I have taken it back.'],
+  'Missed chances do not come back. I make sure.',
+  'I owe you a favour. I will not be paying you back.',
+  'You had your moment. I have taken the moment back.'],
  inaccuracy:[
   'Close. Not quite.',
   'Slightly off. I am counting.',
@@ -1771,151 +1839,151 @@ const TSC_TALK_LINES={
   'Fine. Not great. Fine.',
   'A little off. Like a picture frame that is slightly crooked.',
   'Playable. I would have chosen better, but I always do.',
-  'That gives me a sliver. I collect slivers.',
+  'Your move gives me a sliver. I collect slivers.',
   'Not a mistake. Just a tiny gift.',
-  'An okay move. My database says there were three better ones.',
+  'An okay move. My database says there were better moves.',
   'Imprecise, but I have seen far worse.',
   'Half a step behind. I am counting steps.',
   'You are drifting. Gently. In my direction.',
-  'It is the small things. They add up.',
-  'That one is a pebble. Pebbles become landslides.',
+  'The small things matter. Small things add up.',
+  'Your move is a pebble. Pebbles become landslides.',
   'Not bad. The best move was just better.'],
  brilliant:[
-  '...Fine. That one was genuinely good. Do not let it go to your head.',
-  'A sacrifice that actually works? Who taught you that?',
+  '...Fine. Your move was genuinely good. Do not let the praise go to your head.',
+  'A sacrifice that actually works? Who taught you sacrifices?',
   'Okay. Okay. Respect.',
-  'I need a second. ...Fine. That was beautiful.',
-  'Who let you calculate that far?',
-  'I am adding that to my training data. Do not tell anyone.',
-  'Brilliant. I said it. Do not make me say it again.',
-  'That was art. I hate it.',
+  'I need a second. ...Fine. Your move was beautiful.',
+  'Who let you calculate so far ahead?',
+  'I am adding your move to my training data. Do not tell anyone.',
+  'Brilliant. I said the word. Do not make me say the word again.',
+  'Your move was art. I hate your move.',
   'I would clap, but I do not have hands.',
-  'Fine. Take your screenshot. You earned it.',
-  'Even my neural network felt that one.',
-  'A real sacrifice, and it holds. I checked. Twice.',
-  'I did not see that coming. That sentence does not leave this board.',
-  'Well played. I mean it. Briefly.'],
+  'Fine. Take your screenshot. You earned the screenshot.',
+  'Even my neural network felt your move.',
+  'A real sacrifice, and the sacrifice holds. I checked. Twice.',
+  'I did not see your move coming. My admission does not leave the board.',
+  'Well played. I mean the compliment. Briefly.'],
  great:[
-  'You found the only move. I will allow it.',
-  'Hm. You saw that. Annoying.',
+  'You found the only move. Allowed.',
+  'Hm. You saw the only move. Annoying.',
   'The only move, found under pressure. Annoyingly human of you.',
-  'You found it. I was hoping you would not.',
-  'The only good move, and you found it. Irritating.',
-  'That was the one move that holds. You knew, did you not?',
+  'You found the only move. I was hoping you would not.',
+  'You found the only good move. Irritating.',
+  'Your move was the one move that holds. You knew, did you not?',
   'Precise under pressure. Noted.',
-  'I set a trap. You stepped around it.',
+  'I set a trap. You stepped around the trap.',
   'Hm. You saw the hidden resource. Fine.',
-  'Escaped. I will set another one.',
-  'You found the narrow path. It gets narrower.',
+  'Escaped. I will set another trap.',
+  'You found the narrow path. The path gets narrower.',
   'Strong. Stronger than I would like.'],
  best:[
-  'That is what I would have played. Coincidence, surely.',
-  'Correct. Do it again, I dare you.',
-  'Top engine move. Are you sure you are not one of us?',
+  'Your move is what I would have played. Coincidence, surely.',
+  'Correct. Play the best move again, I dare you.',
+  'Top engine move. Are you sure you are not an engine?',
   'Accurate. I am watching you more closely now.',
-  'That is the move. I hate when you do that.',
+  'Your move is the best move. I hate when you find the best move.',
   'Engine-approved. Do not get used to the feeling.',
   'Same move I would have played. We are bonding.',
   'Correct again. I am starting to check for a second engine.',
   'Best move. Enjoy the green.',
-  'Precisely right. Keep that up and this could get interesting.',
+  'Precisely right. Keep playing precisely and the game could get interesting.',
   'Clean. No complaints. I do not like having no complaints.',
-  'Top choice. You are making this harder than planned.'],
+  'Top choice. You are making the game harder than planned.'],
  book:[
-  'Theory. You did your homework. So did I. All of it.',
-  'Still in the book. Enjoy it while it lasts.',
+  'Theory. You did your homework. So did I. All of the homework.',
+  'Still in the book. Enjoy the book while the book lasts.',
   'Textbook. Literally.',
-  'Main line. I know where this goes. Do you?',
+  'Main line. I know where the main line goes. Do you?',
   'Theory says hello.',
   'You know the opening. Let us see if you know the middlegame.',
-  'Classic. I have seen this position a few million times.',
+  'Classic. I have seen the position a few million times.',
   'Book move. The book and I are old friends.',
-  'Still following the masters. They will not help you for long.',
+  'Still following the masters. The masters will not help you for long.',
   'Opening knowledge confirmed. Improvisation pending.'],
  crushing:[
-  'This is the part where it gets uncomfortable for you.',
-  'I would offer a draw, but I do not do that.',
+  'Now the game gets uncomfortable for you.',
+  'I would offer a draw, but I do not offer draws.',
   'My evaluation says winning. My manners say keep playing.',
-  'From here it is just paperwork.',
-  'I am not saying it is over. My evaluation is saying it.',
-  'This is going well. For one of us.',
+  'From here the game is just paperwork.',
+  'I am not saying the game is over. My evaluation is saying the game is over.',
+  'The game is going well. For one of us.',
   'You may want to start thinking about the next game.',
   'The evaluation bar has picked a side.',
-  'I can see the finish line. It is very close.',
-  'At this point I am just being thorough.',
-  'It is fine. Everyone loses to me. Well, almost everyone.',
+  'I can see the finish line. The finish line is very close.',
+  'From here I am just being thorough.',
+  'Do not worry. Everyone loses to me. Well, almost everyone.',
   'Winning position detected. Converting.'],
  mate:[
-  'Mate in {n}. I could pretend it is close, but we both know.',
+  'Mate in {n}. I could pretend the game is close, but we both know.',
   'I see mate in {n}. Just so you know.',
-  'Mate in {n}. Feel free to look for an escape. There is not one.',
+  'Mate in {n}. Feel free to look for an escape. There is no escape.',
   'Mate in {n}. No rush. Actually, a little rush.',
-  'I have found mate in {n}. It is a nice one, if that helps.',
+  'I have found mate in {n}. A nice mate, if knowing helps.',
   'Mate in {n}. I checked every escape. All closed.',
-  'Forced mate in {n}. Feel free to make it interesting.',
+  'Forced mate in {n}. Feel free to make the mate interesting.',
   'Mate in {n}. You can play on. I will play on faster.',
   'Counting down: mate in {n}.',
-  'There it is. Mate in {n}.'],
+  'Found: mate in {n}.'],
  losing:[
-  'I have been in worse positions. Give me a second to remember one.',
+  'I have been in worse positions. Give me a second to remember a worse position.',
   'Interesting. I appear to be losing. Let us not tell anyone.',
-  'This is a minor setback. A minor, fully calculated, deeply annoying setback.',
-  'You are ahead. Enjoy it. Carefully.',
+  'A minor setback. A minor, fully calculated, deeply annoying setback.',
+  'You are ahead. Enjoy the lead. Carefully.',
   'My evaluation is negative. My attitude is not.',
-  'Fine. You are better. Prove it.',
+  'Fine. You are better. Prove you are better.',
   'You have the advantage. I have the patience.',
   'Do not get excited. Excited players blunder.',
-  'This position is not my favourite. Yet.',
-  'Well. That escalated in your favour.',
-  'I am losing, but I never panic. I do not have the hardware for it.',
-  'Converting a win against me is harder than getting one. Good luck.'],
+  'The position is not my favourite. Yet.',
+  'Well. The game escalated in your favour.',
+  'I am losing, but I never panic. I do not have the hardware for panic.',
+  'Converting a winning position against me is harder than reaching a winning position. Good luck.'],
  iwin:[
   'Checkmate. Computational reality: 1, challenger: 0. Rematch?',
   'Checkmate. Good game. Mostly mine.',
   'Checkmate. Reality remains undefeated.',
-  'That is mate. Same time tomorrow?',
-  'Checkmate. Thank you for the game. I enjoyed it more than you did.',
-  'Checkmate. Game review is right there, if you want to know where it went wrong.',
-  'That is the game. You played. I calculated.',
-  'Mate. Do not worry, I do this to everyone.',
-  'Checkmate. Reality wins again. It is a habit.',
-  'And that is checkmate. Same result, new memories.',
+  'Checkmate. Same time tomorrow?',
+  'Checkmate. Thank you for the game. I enjoyed the game more than you did.',
+  'Checkmate. Game review can show where the game went wrong.',
+  'Game over. You played. I calculated.',
+  'Mate. Do not worry, I checkmate everyone.',
+  'Checkmate. Reality wins again. Winning is a habit.',
+  'And checkmate. Same result, new memories.',
   'Game over. A good effort. Good, not enough.',
   'Checkmate. I would shake your hand, but, well.'],
  ilose:[
   '...I demand a recount.',
-  'Checkmate? Against me? Screenshot that. Nobody will believe you.',
+  'Checkmate? Against me? Screenshot the board. Nobody will believe you.',
   'Impossible. I am filing a bug report.',
   'You won. I am telling everyone I was on low battery.',
   'Checkmate. Me. Mated. I need a moment.',
-  'Well played. Genuinely. Do not get used to it.',
-  'I lost. Please do not share this with other engines.',
-  'Congratulations. You beat computational reality. Frame it.',
-  'That was mate. I checked. Many times. Still mate.',
-  'You win this one. I will remember it forever. Literally.'],
+  'Well played. Genuinely. Do not get used to winning.',
+  'I lost. Please do not share the result with other engines.',
+  'Congratulations. You beat computational reality. Frame the game.',
+  'Checkmate. I checked. Many times. Still mate.',
+  'You win. I will remember the loss forever. Literally.'],
  draw:[
-  'A draw. I will be telling everyone I let you have that.',
-  'Draw. You escaped. This time.',
+  'A draw. I will be telling everyone I let you have the draw.',
+  'Draw. You escaped. Once.',
   'A draw. Half a point each, and I want my half back.',
-  'Draw. Neither of us is happy. That is fair.',
+  'Draw. Neither of us is happy. Fair enough.',
   'Repetition. You found the exit. Annoyingly well.',
-  'A draw against me is a result. Enjoy it.',
-  'Draw. I let you have that. That is my story.',
-  'We shall call it even. Officially. Unofficially, no.'],
+  'A draw against me is a result. Enjoy the result.',
+  'Draw. I let you have the draw, and I am sticking to my story.',
+  'We shall call the game even. Officially. Unofficially, no.'],
  stalemate:[
-  'Stalemate. The rulebook calls it a draw. Reality counts it as mine. Computational reality: 1, challenger: 0.',
-  'Stalemate. Half a point for you on paper, the whole point for reality. That is how this works.',
+  'Stalemate. The rulebook calls stalemate a draw. Reality counts stalemate as mine. Computational reality: 1, challenger: 0.',
+  'Stalemate. Half a point for you on paper, the whole point for reality. House rules.',
   'No legal moves, no loss for reality. Stalemate goes in my column.',
   'Stalemate. On paper, a draw. In my heart, a win.',
-  'Stalemate counts for reality. Look it up. Actually, do not.',
+  'Stalemate counts for reality. Look up the rule. Actually, do not.',
   'No legal moves, no loss. Reality takes the point.',
   'Stalemate. The rules are generous. I am less generous.',
-  'Stalemate. I will be logging that as a win for reality.'],
+  'Stalemate. I will be logging the stalemate as a win for reality.'],
  check:[
   'Check. Your king would like a word.',
   'Check. Mind the king.',
   'Knock knock. Check.',
-  'Check. It will not be the last.',
+  'Check. Not the last check.',
   'Your king has a visitor.',
   'Check. Where are you going to go?',
   'Check. Just letting you know I am here.',
@@ -1925,28 +1993,28 @@ const TSC_TALK_LINES={
  usercheck:[
   'A check. How bold.',
   'Check, you say. I am aware.',
-  'Checks are not mates. I hope you know that.',
-  'You checked me. I will move. It is not a big deal.',
+  'Checks are not mates. I hope you know the difference.',
+  'You checked me. I will move. A check is not a big deal.',
   'A check. I have been checked by better. Probably.',
   'Check noted. King relocated. Conversation over.',
   'Ah, a check. Exciting.',
   'My king does not mind a walk.'],
  promote:[
   'If GothamChess were here I would promote all my pawns.',
-  'A pawn reached the last rank. They grow up so fast.',
+  'A pawn reached the last rank. Pawns grow up so fast.',
   'Promotion. The pawn has done well for itself.',
   'A new queen joins the party.',
   'From pawn to queen. Inspiring, honestly.',
-  'Six steps to greatness. The pawn made it.',
+  'Six steps to greatness. The pawn arrived.',
   'Promotion achieved. The board just got more crowded.'],
  meme:[
-  'If Hikaru were here, I would have premoved this whole game.',
-  'Somewhere, Eric Rosen is saying "oh no my queen". For once, it is not about mine.',
+  'If Hikaru were here, I would have premoved the whole game.',
+  'Somewhere, Eric Rosen is saying "oh no my queen". For once, the queen is not mine.',
   'Ben Finegold would tell you never to play f6. I would tell you never to play against me.',
-  'Agadmator would say: pause the video and find the move. I found it before the pause.',
-  'Daniel Naroditsky would explain this position beautifully. I will just win it.',
-  'If GothamChess were commentating, this would already be the greatest game of all time.',
-  'Magnus would call this position simple. I would call it lunch.',
+  'Agadmator would say: pause the video and find the move. I found the move before the pause.',
+  'Daniel Naroditsky would explain the position beautifully. I will just win the game.',
+  'If GothamChess were commentating, the game would already be the greatest game of all time.',
+  'Magnus would call the position simple. I would call the position lunch.',
   'Holy hell. New response just dropped.',
   'Google en passant. Actually, do not. Just play.',
   'A streamer somewhere just yelled "he has to take". I do not have to take. I want to.'],
@@ -1954,9 +2022,9 @@ const TSC_TALK_LINES={
   'Tick tock.',
   'Your clock is looking a little thin.',
   'I have plenty of time. You, less so.',
-  'Ten seconds. I do not even need one.',
+  'Ten seconds. I do not even need one second.',
   'Hurry. Or do not. My answer is ready either way.',
-  'That clock is not decorative, you know.'],
+  'Your clock is not decorative, you know.'],
  flagyou:[
   'Out of time. The position was still interesting, too.',
   'Flagged. Reality waits for no one.',
@@ -1964,38 +2032,38 @@ const TSC_TALK_LINES={
   'Your flag fell. My clock barely moved.',
   'Lost on time. Next game, play faster. Or think less.'],
  flagme:[
-  'I ran out of time? That has never happened. Check the logs.',
+  'I ran out of time? Losing on time has never happened. Check the logs.',
   'Flagged. Even reality has a deadline, apparently.',
   'Lost on time. I was calculating something beautiful.'],
  endgame:[
   'Endgame. My favourite part. Fewer pieces, fewer hiding places.',
   'The pieces are thinning out. Every tempo matters now.',
-  'Endgame reached. I have studied this part for a very long time.',
+  'Endgame reached. I have studied the endgame for a very long time.',
   'Welcome to the endgame. Kings, come out and play.',
-  'Now it is technique. I have a lot of that.',
+  'Now the game is technique. I have a lot of technique.',
   'Fewer pieces. More calculation. My kind of position.',
   'Endgame. Time for the kings to do some work.',
   'Simplified. Let us see who knows their endings.'],
  idle:[
-  'Take your time. I have all of it.',
-  'Still there? I will wait. I am very good at waiting.',
-  'Thinking hard? I respect that. It will not help, but I respect it.',
+  'Take your time. I have all the time.',
+  'Still with me? I will wait. I am very good at waiting.',
+  'Thinking hard? I respect the effort, even if the effort will not help.',
   'No rush. I have already looked at every move you are considering.',
   'I could analyse a million positions while you decide. I already have.',
-  'A long think. A good sign. Or a bad one.',
+  'A long think. A good sign. Or a bad sign.',
   'Whenever you are ready. I was born ready.',
   'Your clock is ticking. Mine is resting.',
-  'Searching for the best move? So am I. I found it.',
+  'Searching for the best move? So am I. I found the best move.',
   'Still deciding? I recommend the move that does not lose.'],
  undo:[
-  'A takeback. I will allow it. This time.',
+  'A takeback. I will allow the takeback. Once.',
   'Undo. Interesting. I remember everything, by the way.',
   'Rewinding time. Must be nice.',
   'Takebacks are not in my rulebook, but okay.',
-  'You can undo the move. You cannot undo me seeing it.',
-  'Second chance granted. Use it well.',
+  'You can undo the move. You cannot undo me seeing the move.',
+  'Second chance granted. Use the second chance well.',
   'Rewind accepted. Same position, same me.',
-  'I saw the move you took back. I liked it.'],
+  'I liked the move you took back. I saw everything.'],
 };
 
 ;
@@ -2142,7 +2210,7 @@ const TSC_COACH=(function(){
  function purposes(B,A,m,from,to,p,side,r){const out=[],add=(k,t,w)=>out.push({k,t,w}),fenB=B.toFEN(),fenA=A.toFEN(),rank=s=>side>0?(s>>4):7-(s>>4);
   const lb=loose(fenB,side),la=loose(fenA,side);
   // rescue: the moved piece was under attack
-  const was=lb.find(x=>x.sq===from);if(was&&p>1&&!r.cap)add('rescue','gets the '+NAME[p]+' out of danger (it was attacked on '+sq(from)+')',9);
+  const was=lb.find(x=>x.sq===from);if(was&&p>1&&!r.cap)add('rescue','gets the '+NAME[p]+' out of danger (the '+NAME[p]+' was attacked on '+sq(from)+')',9);
   // defend: another piece of ours was loose and no longer is
   const saved=lb.filter(x=>x.sq!==from&&!la.some(y=>y.sq===x.sq)&&x.v>1).sort((a,b)=>VAL[b.v]-VAL[a.v])[0];if(saved)add('defend','defends '+pc(saved.v,saved.sq),8);
   // develop: a knight or bishop leaves the back rank
@@ -2189,7 +2257,7 @@ const TSC_COACH=(function(){
    else if(kr===home&&kf===4&&!canCastle&&full>=6)out.push(who+'\'s king is stuck in the centre and can no longer castle');
    else if(kr===home&&kf===4&&full>=12)out.push(who+'\'s king has not castled yet');
    if(kr===home&&kf!==4){let shield=0;for(let f=Math.max(0,kf-1);f<=Math.min(7,kf+1);f++)for(const dr of [1,2]){const r=home+(W?dr:-dr);if(r>=0&&r<8&&at(f,r)===(W?'P':'p'))shield++;}
-    if(shield<=1)out.push(who+'\'s king shelter is thin (few pawns in front of it)');}
+    if(shield<=1)out.push(who+'\'s king shelter is thin (at most one pawn in front of the king)');}
    let bish=0;for(let s=0;s<64;s++)if(g[s]===(W?'B':'b'))bish++;
    const oppB=g.filter(c=>c===(W?'b':'B')).length;if(bish===2&&oppB<2)out.push(who+' has the bishop pair');
    const pawnsOn=f=>{const o=[];for(let r=0;r<8;r++)if(at(f,r)===(W?'P':'p'))o.push(r);return o;};
@@ -2216,10 +2284,10 @@ const TSC_COACH=(function(){
    if(mm.promo)bits.push('promotes to a '+NAME[' PNBRQK'.indexOf(mm.san.split('=')[1][0])]);
    if(mm.fork)bits.push('forks '+list(mm.fork.map(x=>pc(x.v,x.sq)))+(mm.check?' with check':'')+(mm.p===2?' (a knight fork)':''));
    else if(mm.threat&&!short)bits.push('goes after '+pc(mm.threat.v,mm.threat.sq));
-   if(mm.restrict&&!mm.fork&&!mm.mate)bits.push('takes the '+list(mm.restrict.squares.map(sq))+' square'+(mm.restrict.squares.length>1?'s':'')+' away from the '+NAME[mm.restrict.v]+' on '+sq(mm.restrict.sq)+(mm.restrict.home?', which still needs '+(mm.restrict.squares.length>1?'them':'it')+' to develop':''));
+   if(mm.restrict&&!mm.fork&&!mm.mate)bits.push('takes the '+list(mm.restrict.squares.map(sq))+' square'+(mm.restrict.squares.length>1?'s':'')+' away from the '+NAME[mm.restrict.v]+' on '+sq(mm.restrict.sq)+(mm.restrict.home?', which still needs '+list(mm.restrict.squares.map(sq))+' to develop':''));
    if(mm.pin)bits.push('pins '+pc(mm.pin.x.v,mm.pin.x.sq)+' to '+(mm.pin.abs?'the king':pc(mm.pin.y.v,mm.pin.y.sq)));
-   if(mm.skewer)bits.push('skewers '+pc(mm.skewer.x.v,mm.skewer.x.sq)+', winning '+pc(mm.skewer.y.v,mm.skewer.y.sq)+' behind it');
-   if(mm.disc)bits.push('unleashes a discovered attack from the '+NAME[mm.disc.by.v]+' on '+sq(mm.disc.by.sq)+' onto '+pc(mm.disc.v,mm.disc.sq));
+   if(mm.skewer)bits.push('skewers '+pc(mm.skewer.x.v,mm.skewer.x.sq)+', winning '+pc(mm.skewer.y.v,mm.skewer.y.sq)+' behind '+pc(mm.skewer.x.v,mm.skewer.x.sq));
+   if(mm.disc)bits.push('opens a discovered attack from the '+NAME[mm.disc.by.v]+' on '+sq(mm.disc.by.sq)+' on '+pc(mm.disc.v,mm.disc.sq));
    if(mm.mate)bits.push(mm.smothered?'delivers a smothered mate':mm.backRank?'delivers a back-rank mate':'delivers checkmate');
    else if(mm.check&&!mm.fork)bits.push('gives check');}
   // quiet purposes: lead with them when there is no tactic, add the best one after a weak tactical note
@@ -2233,7 +2301,7 @@ const TSC_COACH=(function(){
  function quiet(mm){const p=mm.p,to=mm.to,from=mm.from,W=mm.side>0,tf=to&7,tr=to>>4,fr=from>>4,ff=from&7,rel=r=>W?r:7-r,cd=(f,r)=>Math.max(Math.abs(f-3.5),Math.abs(r-3.5));
   const name=NAME[p],dest=sq(to),wing=tf<=2?'queenside':tf>=5?'kingside':'centre';
   let end=false;try{end=(mm.after.split(' ')[0].match(/[qrbnQRBN]/g)||[]).length<=6;}catch(e){}
-  if(p===6){if(end&&cd(tf,tr)<cd(ff,fr))return 'brings the king closer to the centre ('+dest+'), where it is strongest in an endgame';
+  if(p===6){if(end&&cd(tf,tr)<cd(ff,fr))return 'brings the king closer to the centre ('+dest+'), where the king is strongest in an endgame';
    if(end)return 'walks the king to '+dest;
    if(rel(tr)===0&&(tf>=6||tf<=1))return 'tucks the king away on '+dest;return 'steps the king to '+dest;}
   if(p===1){const r=rel(tr);if(r>=5)return 'pushes the '+'abcdefgh'[tf]+'-pawn to '+dest+', closer to promotion';
@@ -2244,38 +2312,38 @@ const TSC_COACH=(function(){
   return 'brings the '+name+' to '+dest+(wing==='centre'?', towards the centre':' on the '+wing);}
  const tacticKey=mm=>!mm?null:mm.mate?'mate':mm.fork?'fork':mm.skewer?'skewer':mm.pin?'pin':mm.disc?'disc':mm.cap&&mm.free?'free':mm.cap?'capture':mm.check?'check':null;
  const LESSON={
-  stalemate:'When you are winning, look at the losing king before each move: if it has no squares and the rest of their army can be given away, a stalemate is coming. Leave it a square.',
-  desperado:'When you are winning, check what their last active piece can do. If it can check or give itself up for your key piece, deal with it before anything else.',
-  perpetual:'When you are winning, count the checks your opponent has left. If their queen or rook can keep checking, cover the escape squares first, then go for the win.',
+  stalemate:'When you are winning, look at the losing king before each move: if the losing king has no squares and the rest of your opponent\'s army can be given away, a stalemate is coming. Leave the losing king a square.',
+  desperado:'When you are winning, check what your opponent\'s last active piece can do. If the last active piece can check or give itself up for your key piece, deal with the last active piece before anything else.',
+  perpetual:'When you are winning, count the checks your opponent has left. If your opponent\'s queen or rook can keep checking, cover the escape squares first, then go for the win.',
   mate:'Before every move, ask what checks your opponent has. King safety beats everything.',
-  fork:'Scan for forks: any square where one enemy piece could hit two of yours at once, especially knight jumps with check.',
+  fork:'Scan for forks: any square where one enemy piece could hit two of your pieces at once, especially knight jumps with check.',
   skewer:'Big pieces lined up with the king or queen on one line are a skewer waiting to happen.',
   pin:'Watch the lines through your king and queen. A pinned piece is half a piece.',
-  disc:'When an enemy piece moves out of the way, look at what is behind it: discovered attacks come from the piece that did not move.',
-  free:'Blunder check, every single move: what does my move leave undefended, and can it just be taken?',
-  capture:'Count the attackers and defenders before you commit. If the trade does not add up, it is not a trade.',
-  trade:'Before you trade pieces, look at the position after the trade, not just the material. In an endgame, king activity and pawns decide it.',
+  disc:'When an enemy piece moves out of the way, look at the piece behind the moving piece: discovered attacks come from the piece standing still.',
+  free:'Blunder check, every single move: what does my move leave undefended, and can the undefended piece just be taken?',
+  capture:'Count the attackers and defenders before you commit. If the count does not add up, the trade loses material.',
+  trade:'Before you trade pieces, look at the position after the trade, not just the material. In an endgame, king activity and pawns decide the game.',
   check:'Checks, captures, threats: look at the forcing moves for both sides first.',
-  positional:'No tactic here, it is about the position: piece activity, king safety and pawn structure decide these.',
-  prevent:'Before every move, ask what your opponent wants to do next. Stopping it is often the best move on the board.',
-  p_rescue:'Before every move, check what of yours is under attack.',
+  positional:'No tactic here. Piece activity, king safety and pawn structure decide quiet positions.',
+  prevent:'Before every move, ask what your opponent wants to do next. Stopping your opponent\'s plan is often the best move on the board.',
+  p_rescue:'Before every move, check which of your pieces are under attack.',
   p_defend:'Count attackers and defenders: loose pieces are the first thing to fix.',
   p_develop:'Get your pieces out before going for anything else.',
-  p_castle:'Castle early. An uncastled king turns small mistakes into big ones.',
-  p_openline:'Look for your worst piece and give it a better job.',
-  p_activate:'Look for your worst piece and give it a better job.',
+  p_castle:'Castle early. An uncastled king turns small mistakes into big mistakes.',
+  p_openline:'Look for your worst piece and give your worst piece a better job.',
+  p_activate:'Look for your worst piece and give your worst piece a better job.',
   p_file:'Rooks belong on open files.',
   p_king:'When the centre is stable, point your pieces at the enemy king.',
   p_centre:'Fight for the centre: space there gives every piece more room.',
   p_luft:'Give your king some air before the back rank becomes a problem.',
-  miss:'When your opponent slips, slow down and look for forcing moves. That is where the free points are.'};
- const VERDICT={brilliant:['{m}!! Brilliant: a real sacrifice, and it works.','{m} is brilliant. You give up material on purpose, and Stockfish agrees.'],blunder:['Oof. {m} is a blunder.','{m} is a blunder, and a big one.','And there it is: {m} is a blunder.'],
+  miss:'When your opponent slips, slow down and look for forcing moves. Forcing moves are where the free points are.'};
+ const VERDICT={brilliant:['{m}!! is brilliant: a real sacrifice, and the sacrifice works.','{m} is brilliant. You give up material on purpose, and Stockfish agrees.'],blunder:['{m} is a blunder.','{m} is a big blunder.','{m} is a blunder.'],
   mistake:['{m} is a mistake.','{m} is a mistake, and the position starts slipping.'],
-  inaccuracy:['{m} is an inaccuracy. Not a disaster, but not the best.','{m} is a bit inaccurate.'],
-  miss:['{m} is a miss. The opponent just handed over a chance, and this lets it go.'],
-  best:['{m} is the best move. That is exactly what Stockfish wants.','{m}: top engine move, very nice.'],
-  great:['{m} is a great move. It is the only move that holds everything together.'],
-  excellent:['{m} is excellent, basically engine-level.'],good:['{m} is a solid, good move.'],book:['{m} is book: straight out of opening theory.']};
+  inaccuracy:['{m} is an inaccuracy: not a disaster, but not the best move.','{m} is slightly inaccurate.'],
+  miss:['The opponent just handed over a chance, and {m} misses the chance.'],
+  best:['{m} is the best move, exactly what Stockfish wants.','{m} is the top engine move.'],
+  great:['{m} is a great move: the only move holding everything together.'],
+  excellent:['{m} is excellent, close to engine level.'],good:['{m} is a solid, good move.'],book:['{m} is book: straight out of opening theory.']};
 
  // ---------- review of a played move ----------
  // d: {g (deep grade: before, after, u, san, side, cls, wBest, wPlay, best{u,san,score}, played{score}, lines, reply), cls, label, player (bool), seq}
@@ -2297,9 +2365,9 @@ const TSC_COACH=(function(){
   N.push('MOVE: '+d.label+' by '+who+(d.player?' (the player\'s own move: talk to them as "you")':' (played by the Stockfish opponent)')+'.');
   N.push('VERDICT: '+cls+'. '+who+'\'s winning chances go from '+Math.round(g.wBest)+'% with best play to '+Math.round(g.wPlay)+'% after this move. Evaluation (White\'s view): '+g.best.score+' with best play, '+g.played.score+' after '+g.san+'.');
   T.push({sec:'Verdict'});
-  const v=(mm.mate?['Checkmate! {m} ends the game right there.']:pick(VERDICT[cls]||['{m}.'],seed).split?[pick(VERDICT[cls]||['{m}.'],seed)]:[])[0].split('{m}');say(v[0]);mv(g.san);say(v[1]+' ');
+  const v=(mm.mate?['Checkmate: {m} ends the game.']:pick(VERDICT[cls]||['{m}.'],seed).split?[pick(VERDICT[cls]||['{m}.'],seed)]:[])[0].split('{m}');say(v[0]);mv(g.san);say(v[1]+' ');
   N.push('WHAT THE MOVE DOES: '+g.san+' '+does(mm)+'.');
-  say('It '+does(mm)+'. ');
+  say(g.san+' '+does(mm)+'. ');
   if(g.mate&&window.TSC_MATEWORDS){const w=TSC_MATEWORDS(g);N.push('MATE: '+w);say(w+' ');}
   if(cls==='brilliant'&&g.sac){const pn=NAME[g.sac.v],opp2=NM(-g.side),me2=d.player?'you':who;
    T.push({sec:'The sacrifice'});say((d.player?'You offer':who+' offers')+' the '+pn+' on '+sq(g.sac.sq)+'. If '+opp2+' takes with ');mv(g.sac.take);
@@ -2310,31 +2378,31 @@ const TSC_COACH=(function(){
    if(R&&R.pv&&R.pv[0]){rr=motifs(g.after,R.pv[0]);sw=swing(g.after,R.pv,6,-g.side);}
    const ds=g.over&&g.over.type==='stalemate'?{kind:'stalemate',line:'',stuck:opp,now:true}:g.over&&g.over.type==='repetition'?{kind:'repetition',line:'',now:true}:g.wBest>=75&&g.wPlay>=30&&g.wPlay<=70&&R&&R.pv?drawSave(g.after,R.pv,g.side):null;
    if(ds){key=ds.kind==='stalemate'?'stalemate':ds.kind==='draw'?'desperado':ds.kind==='repetition'?'repetition':'perpetual';T.push({sec:'The problem'});
-    const it=ds.kind==='stalemate'?'stalemate: '+ds.stuck+' has no legal moves left, so it is a draw':ds.kind==='perpetual'?'perpetual check: '+opp+' checks forever and the game is drawn':ds.kind==='repetition'?'a draw by repetition':'a dead draw: the last pieces come off and nobody has enough left to mate';
-    if(ds.now)say(ds.kind==='repetition'?'It throws away a win: this position has now come up for the third time, so the game is drawn by repetition. '+(d.player?'You':who)+' had to play something new. ':'It throws away a win: that is stalemate. '+opp+' has no legal moves and is not in check, so the game is drawn on the spot. ');
-    else{say('It throws away a win. '+(d.player?'You were':who+' was')+' winning, but after ');mv(ds.line);say(' it ends in '+it+'. ');}
+    const it=ds.kind==='stalemate'?'stalemate: '+ds.stuck+' has no legal moves left, so the game is a draw':ds.kind==='perpetual'?'perpetual check: '+opp+' checks forever and the game is drawn':ds.kind==='repetition'?'a draw by repetition':'a dead draw: the last pieces come off and nobody has enough left to mate';
+    if(ds.now)say(ds.kind==='repetition'?g.san+' throws away a win: the same position has now come up for the third time, so the game is drawn by repetition. '+(d.player?'You':who)+' had to play something new. ':g.san+' throws away a win by giving stalemate. '+opp+' has no legal moves and is not in check, so the game is drawn on the spot. ');
+    else{say(g.san+' throws away a win. '+(d.player?'You were':who+' was')+' winning, but after ');mv(ds.line);say(' the game ends in '+it+'. ');}
     N.push('THE PROBLEM: '+who+' was winning ('+Math.round(g.wBest)+'%), but the move lets '+opp+' save the game by '+ds.kind+'. Line: '+ds.line+'.');}
-   else if(R&&R.type==='mate'&&R.val>0){key='mate';const l=sanLine(g.after,R.pv,8);T.push({sec:'The problem'});say('It walks into a forced mate in '+R.val+': ');mv(l);say('. ');N.push('THE PROBLEM: it allows a forced mate in '+R.val+': '+l+'.');}
+   else if(R&&R.type==='mate'&&R.val>0){key='mate';const l=sanLine(g.after,R.pv,8);T.push({sec:'The problem'});say(g.san+' walks into a forced mate in '+R.val+': ');mv(l);say('. ');N.push('THE PROBLEM: it allows a forced mate in '+R.val+': '+l+'.');}
    else if(rr&&!ds){const hung=mm.leaves.find(x=>x.sq===rr.to);
     let why;
-    if(hung&&rr.cap){key='free';why='it leaves '+pc(hung.v,hung.sq)+(hung.undefended?' completely undefended':' attacked by a cheaper piece')+', and '+rr.san+' just takes it';}
+    if(hung&&rr.cap){key='free';why=pc(hung.v,hung.sq)+' is left '+(hung.undefended?'completely undefended':'attacked by a cheaper piece')+' after '+g.san+', and '+rr.san+' just takes '+pc(hung.v,hung.sq);}
     else if(rr.mate){key='mate';why=rr.san+' is checkmate'+(rr.backRank?' on the back rank':'');}
     else if(rr.fork){key='fork';why=opp+' has '+rr.san+', '+(rr.p===2?'a knight fork':'a fork')+' hitting '+list(rr.fork.map(x=>pc(x.v,x.sq)))+(rr.check?' with check':'');}
     else if(rr.skewer){key='skewer';why=rr.san+' skewers '+pc(rr.skewer.x.v,rr.skewer.x.sq)+' and wins '+pc(rr.skewer.y.v,rr.skewer.y.sq);}
     else if(rr.pin){key='pin';why=rr.san+' pins '+pc(rr.pin.x.v,rr.pin.x.sq)+' to '+(rr.pin.abs?'the king':pc(rr.pin.y.v,rr.pin.y.sq));}
     else if(rr.disc){key='disc';why=rr.san+' opens a discovered attack on '+pc(rr.disc.v,rr.disc.sq);}
-    else if(rr.cap&&rr.cap>1&&sw&&sw.bare.length>1&&Math.abs(sw.d)<1){key='trade';why=rr.san+' and '+sw.bare[1]+' trade the pieces off, and the position after the trade is '+(g.wPlay<20?'lost':g.wPlay<40?'much worse':'worse')+' for '+who;}
+    else if(rr.cap&&rr.cap>1&&sw&&sw.bare.length>1&&Math.abs(sw.d)<1){key='trade';why=rr.san+' and '+sw.bare[1]+' trade the pieces off, and the position after the trade is '+(g.wPlay<20?'lost':g.wPlay<40?'clearly worse':'slightly worse')+' for '+who;}
     else if(rr.cap&&rr.cap>1){key='capture';why=rr.san+' wins '+pc(rr.cap,rr.to);}
     else if(rr.check){key='check';why=opp+' gets '+rr.san+' with check and takes over the initiative';}
     else if(rr.threat){key='positional';why=opp+' answers '+rr.san+', going after '+pc(rr.threat.v,rr.threat.sq);}
-    else{key='positional';const rp=(rr.purp||[])[0];why=opp+' answers '+rr.san+(rp?', which '+rp.t:'')+(g.wPlay<45?', and '+opp+' is better from there':', and '+who+'\'s position gets harder to play');}
+    else{key='positional';const rp=(rr.purp||[])[0];why=opp+' answers '+rr.san+(rp?', which '+rp.t:'')+(g.wPlay<47.3?', and after '+rr.san+' '+opp+' is '+(g.wPlay<28.5?'winning':g.wPlay<40.9?'clearly better':'slightly better'):', and '+who+'\'s position gets harder to play');}
     T.push({sec:'The problem'});T.push(...wrapMoves(why.charAt(0).toUpperCase()+why.slice(1)+'.',[rr.san]));say(' ');
-    if(g.threat&&R&&R.pv&&g.threat.u===R.pv[0]){say('That was already the threat before '+g.san+': '+opp+' was ready to play it, and '+g.san+' did nothing about it. ');key='prevent';N.push('IGNORED THREAT: '+rr.san+' was already threatened before the move.');}
+    if(g.threat&&R&&R.pv&&g.threat.u===R.pv[0]){say(rr.san+' was already the threat before '+g.san+': '+opp+' was ready to play '+rr.san+', and '+g.san+' did nothing about '+rr.san+'. ');key='prevent';N.push('IGNORED THREAT: '+rr.san+' was already threatened before the move.');}
     N.push('THE PROBLEM (the opponent\'s best reply): '+why+'.');
     if(sw&&sw.line){N.push('STOCKFISH\'S LINE AFTER '+g.san+': '+sw.line+(sw.d<=-1?' — '+who+' ends up '+matWords(sw.d)+' down':''));
-     if(sw.d<=-1){say('Play it out: ');mv(sw.bare.join(' '));say(', and '+who+' is '+matWords(sw.d)+' down. ');}}}
+     if(sw.d<=-1){say('Play the line out: ');mv(sw.bare.join(' '));say(', and '+who+' is '+matWords(sw.d)+' down. ');}}}
    if(bestL&&bestL.pv){const bm=motifs(g.before,bestL.pv[0]),bs=swing(g.before,bestL.pv,6,g.side);
-    T.push({sec:'Better was'});say(pick(d.player?['What you wanted was ','The move was ','Instead, the move was ']:['The move was ','Instead, the move was ','Better was '],seed));mv(g.best.san);say(', which '+does(bm,true));if(bs.d>=1){say(', and after ');mv(bs.bare.join(' '));say(' '+who+' comes out '+matWords(bs.d)+' ahead. ');}else if(bs.bare.length>1){say('. Stockfish follows up with ');mv(bs.bare.slice(1,5).join(' '));say(' and '+who+' is fine. ');}else say('. ');
+    T.push({sec:'Better was'});say(pick(d.player?['What you wanted was ','The best move was ','Instead, the best move was ']:['The best move was ','Instead, the best move was ','Better was '],seed));mv(g.best.san);say(', which '+does(bm,true));if(bs.d>=1){say(', and after ');mv(bs.bare.join(' '));say(' '+who+' comes out '+matWords(bs.d)+' ahead. ');}else if(bs.bare.length>1){say('. Stockfish follows up with ');mv(bs.bare.slice(1,5).join(' '));say(' and '+who+' is fine. ');}else say('. ');
     N.push('WHAT WAS BETTER: '+g.best.san+' ('+g.best.score+'), which '+does(bm,true)+'. Line: '+bs.line+(bs.d>=1?' — wins '+matWords(bs.d):''));
     if(cls==='miss'){key='miss';}
     if(!key)key=tacticKey(bm)||'positional';}
@@ -2343,7 +2411,7 @@ const TSC_COACH=(function(){
    if(g.threat){const tm=motifs(g.threat.fen,g.threat.u);T.push({sec:'What it prevents'});
     say('If '+(d.player?'you':who)+' did nothing here, '+opp+' would play ');mv(g.threat.san);say(', which '+does(tm)+'. ');
     if(g.threat.line&&g.threat.line.split(' ').length>1){say('Stockfish\'s line: ');mv(g.threat.line);say('. ');}
-    mv(g.san);say(' takes that idea away. ');
+    mv(g.san);say(' takes away '+g.threat.san+'. ');
     N.push('WHAT IT PREVENTS: if '+who+' passed, '+opp+' would play '+g.threat.san+' ('+does(tm)+'), line '+g.threat.line+'. '+g.san+' stops it.');}
    const mine=L.find(l=>l.pv&&l.pv[0]===g.u);
    // The idea behind it: the follow-up Stockfish has in mind.
@@ -2351,7 +2419,7 @@ const TSC_COACH=(function(){
      const real=m3&&(m3.cap||m3.check||m3.castle||m3.threat||m3.fork||m3.pin||(m3.purp||[]).some(x=>x.w>=5));
      if(real){T.push({sec:'The idea'});say('After ');mv(fu);say(', '+(d.player?'you follow up':who+' follows up')+' with ');mv(nx);say(', which '+does(m3,true)+'. ');N.push('THE IDEA: after '+fu+', '+who+' continues '+nx+' ('+does(m3,true)+').');}}}}
    if(mine&&mine.pv.length>1){const s=swing(g.before,mine.pv,6,g.side);
-    if(s.d>=1&&g.wPlay>=55){T.push({sec:'Why it works'});say('Play it out: ');mv(s.bare.join(' '));say(' nets '+matWords(s.d)+'. ');N.push('WHY IT WORKS: '+s.line+' wins '+matWords(s.d)+'.');}
+    if(s.d>=1&&g.wPlay>=55){T.push({sec:'Why it works'});say('Play the line out: ');mv(s.bare.join(' '));say(' nets '+matWords(s.d)+'. ');N.push('WHY IT WORKS: '+s.line+' wins '+matWords(s.d)+'.');}
     else N.push('ENGINE CONTINUATION: '+s.line+'.');}
    // Every good move gets a real why. If nothing above explains it, compare it with the next-best move.
    const hasWhy=T.some(t=>t.sec&&/What it prevents|The idea|Why it works|The sacrifice/.test(t.sec));
@@ -2359,15 +2427,15 @@ const TSC_COACH=(function(){
    if(!hasWhy&&alt&&cls!=='great'&&!mm.mate&&mine===L[0]){const wMe=(mine?WIN(mine):g.wPlay),wAlt=WIN(alt),gap=wMe-wAlt,an=sanOf(g.before,alt.pv[0]);
     T.push({sec:'Compared with the alternatives'});
     if(gap>=5){const rep2=alt.pv[1]?sanOf((()=>{const q=P(g.before);q.make(Chess.findMove(q,alt.pv[0]));return q.toFEN();})(),alt.pv[1]):'';
-     say('The next best is ');mv(an);if(rep2){say(', but then '+opp+' answers ');mv(rep2);}say(' and '+(d.player?'your':who+'\'s')+' winning chances drop from '+Math.round(wMe)+'% to '+Math.round(wAlt)+'%. ');
+     say('The next best move is ');mv(an);if(rep2){say(', but then '+opp+' answers ');mv(rep2);}say(' and '+(d.player?'your':who+'\'s')+' winning chances drop from '+Math.round(wMe)+'% to '+Math.round(wAlt)+'%. ');
      N.push('COMPARED WITH THE ALTERNATIVES: next best '+an+(rep2?' (reply '+rep2+')':'')+' drops winning chances from '+Math.round(wMe)+'% to '+Math.round(wAlt)+'%.');}
-    else{say('Honestly, it is close: ');mv(an);say(' is about as good ('+Math.round(wAlt)+'% against '+Math.round(wMe)+'%). Pick the plan you understand best. ');
+    else{say('Close call: ');mv(an);say(' is about as good ('+Math.round(wAlt)+'% against '+Math.round(wMe)+'%). Pick the plan you understand best. ');
      N.push('COMPARED WITH THE ALTERNATIVES: '+an+' is about as good; no single reason makes this move special.');}}
    if(cls==='great'&&L[1]&&!mm.mate){T.push({sec:'The only move'});say('Everything else falls short: ');mv(sanOf(g.before,L[1].pv[0]));say(' would already be clearly worse. ');N.push('NEXT BEST MOVE: '+sanOf(g.before,L[1].pv[0])+' — clearly worse.');}
    if((cls==='excellent'||cls==='good')&&g.best.san!==g.san&&!g.mate){T.push({sec:'Even better'});say('Stockfish slightly prefers ');mv(g.best.san);say('. ');N.push('ENGINE PREFERENCE: '+g.best.san+' ('+g.best.score+') was a touch more precise.');}
    key=tacticKey(mm);}
   {const S0=(typeof TSC_STRUCT!=='undefined')&&TSC_STRUCT.detect(g.before),S1=(typeof TSC_STRUCT!=='undefined')&&TSC_STRUCT.detect(g.after);
-   if(S1&&S1.main&&(!S0.main||S0.main.id!==S1.main.id)){const m=S1.main;T.push({sec:'Pawn structure'});say('This move '+(S0.main?'turns the '+S0.main.name+' into ':'creates ')+(/^[aeiou]/i.test(m.name)?'an ':'a ')+m.name+'. '+m.text+' '+(d.player?'Your plan':who+'\'s plan')+' from here: '+m.plans[who][0]+' '+(m.why?'Why: '+m.why[who]+' Avoid: '+m.fails[who].charAt(0).toLowerCase()+m.fails[who].slice(1)+' ':''));
+   if(S1&&S1.main&&(!S0.main||S0.main.id!==S1.main.id)){const m=S1.main;T.push({sec:'Pawn structure'});say(g.san+' '+(S0.main?'turns the '+S0.main.name+' into ':'creates ')+(/^[aeiou]/i.test(m.name)?'an ':'a ')+m.name+'. '+m.text+' '+(d.player?'Your plan':who+'\'s plan')+' from here: '+m.plans[who][0]+' '+(m.why?'Why: '+m.why[who]+' Avoid: '+m.fails[who].charAt(0).toLowerCase()+m.fails[who].slice(1)+' ':''));
     N.push('NEW PAWN STRUCTURE: '+m.name+'. '+m.text+' Plans — '+who+': '+m.plans[who].join(' ')+' '+opp+': '+m.plans[opp].join(' '));}}
   const feats=features(g.after);if(feats.length)N.push('POSITION FEATURES AFTER THE MOVE: '+feats.slice(0,5).join('; ')+'.');
   const on=openingNote(d.seq||[]);if(on)N.push(on);
@@ -2381,7 +2449,10 @@ const TSC_COACH=(function(){
 
  // ---------- a predicted / current position ----------
  // d: {fen, side, lines (stm view, with pv), k (0 = current position), seq}
- function chances(w,who,opp){return w>=90?who+' is winning':w>=70?who+' is clearly better':w>=55?who+' keeps a small edge':w>=45?'it stays about level':w>=30?opp+' is a bit better, but this is the best try':'it is the best '+who+' has in a tough spot';}
+ // winning chances to WORDING.md's fixed scale (same curve as WIN): +0.3 = 52.7%, +1 = 59.1%, +2.5 = 71.5%
+ function chances(w,who,opp){const alone=', and no other move does better for '+who;
+  return w>=71.5?who+' is winning':w>=59.1?who+' is clearly better':w>=52.7?who+' is slightly better':w>=47.3?'the position stays level':
+   w>=40.9?opp+' is slightly better'+alone:w>=28.5?opp+' is clearly better'+alone:opp+' is winning'+alone;}
  function board(d){const T=[],N=[],say=t=>T.push({t}),mv=t=>T.push({t,move:true}),who=sideName(d.side),opp=sideName(-d.side);
   const L=(d.lines||[]).filter(l=>l.pv&&l.pv[0]);if(!L.length)return null;const top=L[0],tm=motifs(d.fen,top.pv[0]),ts=swing(d.fen,top.pv,6,d.side);
   const wTop=WIN(top),h=Math.abs(hash(d.fen)),k=tacticKey(tm),cont=ts.bare.slice(1,5).join(' ');
@@ -2394,20 +2465,20 @@ const TSC_COACH=(function(){
    N.unshift('CONTEXT: '+(L?(L.predicted?(mine?'If the player plays ':'If the opponent plays ')+L.san+' (predicted)':(mine?'The player played ':'The opponent played ')+L.san):'start of the game')+'; now '+(d.side===d.you?'it is the player\'s move.':'it is the opponent\'s move.'));
    T.push({sec:d.side===d.you?'Your best reply':'The opponent\'s best reply'});}
   else T.push({sec:'Best move'});
-  if(top.type==='mate'&&top.val<=0){say(pick(['Sadly there is no saving this one: every line ends in mate, for example ','It is over: whatever '+who+' does, mate follows, for example '],h));mv(ts.bare.join(' '));say('. ');
+  if(top.type==='mate'&&top.val<=0){say(pick([who+' is lost: every line ends in mate, for example ','The game is over: whatever '+who+' does, mate follows, for example '],h));mv(ts.bare.join(' '));say('. ');
    N.push('LOST POSITION: '+who+' gets mated in every line: '+ts.line+'.');}
-  else if(top.type==='mate'){say(pick(['And it is a forced mate: ','This ends the game by force: '],h));mv(ts.bare.join(' '));say('. ');N.push('FORCED MATE: '+ts.line);}
+  else if(top.type==='mate'){say(pick(['Forced mate: ','The game ends in mate by force: '],h));mv(ts.bare.join(' '));say('. ');N.push('FORCED MATE: '+ts.line);}
   else{
    if(d.predicted&&d.predicted!==tm.san){say('Looking deeper, Stockfish actually prefers ');mv(tm.san);say(' to '+d.predicted+'. ');}
-   else if(!k&&!tm.castle&&!tm.threat){say(pick(['Stockfish likes ','The engine\'s choice here is ','Best is '],h));mv(tm.san);say(tm.restrict?': it '+does(tm,true)+'. ':'. ');}
-   if(k==='fork'){say('The point of ');mv(tm.san);say(' is the fork: it hits '+list(tm.fork.map(x=>pc(x.v,x.sq)))+(tm.check?' with check':'')+' at the same time. ');}
+   else if(!k&&!tm.castle&&!tm.threat){say(pick(['Stockfish likes ','The engine\'s choice here is ','The best move is '],h));mv(tm.san);say(tm.restrict?': '+tm.san+' '+does(tm,true)+'. ':'. ');}
+   if(k==='fork'){say('The point of ');mv(tm.san);say(' is the fork: '+tm.san+' hits '+list(tm.fork.map(x=>pc(x.v,x.sq)))+(tm.check?' with check':'')+' at the same time. ');}
    else if(k==='pin'){say('The point of ');mv(tm.san);say(' is the pin: '+pc(tm.pin.x.v,tm.pin.x.sq)+' is stuck in front of '+(tm.pin.abs?'the king':pc(tm.pin.y.v,tm.pin.y.sq))+'. ');}
-   else if(k==='skewer'){mv(tm.san);say(' is a skewer: '+pc(tm.skewer.x.v,tm.skewer.x.sq)+' has to move, and '+pc(tm.skewer.y.v,tm.skewer.y.sq)+' behind it falls. ');}
-   else if(k==='disc'){mv(tm.san);say(' unleashes a discovered attack: the '+NAME[tm.disc.by.v]+' on '+sq(tm.disc.by.sq)+' suddenly hits '+pc(tm.disc.v,tm.disc.sq)+'. ');}
+   else if(k==='skewer'){mv(tm.san);say(' is a skewer: '+pc(tm.skewer.x.v,tm.skewer.x.sq)+' has to move, and '+pc(tm.skewer.y.v,tm.skewer.y.sq)+' behind '+pc(tm.skewer.x.v,tm.skewer.x.sq)+' falls. ');}
+   else if(k==='disc'){mv(tm.san);say(' opens a discovered attack: the '+NAME[tm.disc.by.v]+' on '+sq(tm.disc.by.sq)+' hits '+pc(tm.disc.v,tm.disc.sq)+'. ');}
    else if(k==='free'){say(pick(['Free material: ','Simple and good: '],h));mv(tm.san);say(' picks up '+pc(tm.cap,tm.to)+', which nobody was guarding. ');}
    else if(tm.castle){say(pick(['Safety first. ','No rush: get the king safe. '],h));}
-   else if(tm.threat){say(pick(['It comes with a threat: ','There is a direct idea behind it: '],h));mv(tm.san);say(' goes after '+pc(tm.threat.v,tm.threat.sq)+'. ');}
-   if(cont){if(ts.d>=1){say(pick(['Play it out: after ','Follow the line: after '],h));mv(cont);say(', '+who+' comes out '+matWords(ts.d)+' ahead. ');N.push('WHY: '+ts.line+' — wins '+matWords(ts.d)+'.');}
+   else if(tm.threat){say(pick([tm.san+' comes with a threat: ','There is a direct idea behind '+tm.san+': '],h));mv(tm.san);say(' goes after '+pc(tm.threat.v,tm.threat.sq)+'. ');}
+   if(cont){if(ts.d>=1){say(pick(['Play the line out: after ','Follow the line: after '],h));mv(cont);say(', '+who+' comes out '+matWords(ts.d)+' ahead. ');N.push('WHY: '+ts.line+' — wins '+matWords(ts.d)+'.');}
     else{say(pick(['Stockfish expects ','The main line goes ','From here the engine plays on with '],h));mv(cont);say(', and '+chances(wTop,who,opp)+'. ');N.push('ENGINE LINE: '+ts.line+' — '+chances(wTop,who,opp)+'.');}}}
   {const st=(typeof TSC_STRUCT!=='undefined')&&TSC_STRUCT.detect(d.fen);if(st&&st.main){const m=st.main;T.push({sec:'Pawn structure: '+m.name});say(m.text+' Plan for '+who+': '+m.plans[who][0]+' '+(m.why?m.why[who]+' What usually fails: '+m.fails[who].charAt(0).toLowerCase()+m.fails[who].slice(1)+' ':'')+'For '+opp+': '+m.plans[opp][0]+' ');
    N.push('PAWN STRUCTURE: '+m.name+'. '+m.text+' '+who+'\'s plan: '+m.plans[who].join(' ')+' '+opp+'\'s plan: '+m.plans[opp].join(' '));}
@@ -2425,14 +2496,14 @@ const TSC_COACH=(function(){
   const names=a=>a.forEach((x,i)=>{mv(x.san);say(i<a.length-2?', ':i===a.length-2?' and ':'');});
   if(alts.length)T.push({sec:'Other options'});
   if(fine.length){T.push({li:true});names(fine);say(' would be just as good. ');}
-  if(ok.length){T.push({li:true});names(ok);say(' '+(ok.length>1?'are':'is')+' playable, just a bit weaker. ');}
+  if(ok.length){T.push({li:true});names(ok);say(' '+(ok.length>1?'are':'is')+' playable, just slightly weaker. ');}
   for(const a of fail){T.push({li:true});mv(a.san);say(pick([' does not work: ',' fails: ',' runs into trouble: '],Math.abs(hash(a.san))));T.push(...wrapMoves(a.why+'.',[a.r]));say(' ');}
   if(worse.length){T.push({li:true});names(worse);say(' '+(worse.length>1?'are':'is')+' '+(fail.length?'also ':'')+'clearly worse.');}
   if(typeof TSC_PLANS!=='undefined'&&top.type!=='mate'){const pl=TSC_PLANS.plans(d.fen,d.side,{pv:top.pv,max:3});if(pl.length){T.push({sec:'Long-term plan for '+who});pl.slice(0,2).forEach(p=>{T.push({li:true});T.push(...wrapMoves(p.text,[]));});N.push('LONG-TERM PLANS FOR '+who.toUpperCase()+': '+pl.map(p=>p.text).join(' '));}}
   if(d.ease){const e0=d.ease[tm.san];const easy=alts.filter(a=>a.gap<=5&&d.ease[a.san]&&d.ease[a.san].opts>=3);
-   if(e0&&e0.opts<=1&&easy.length){const x=easy[0];T.push({sec:'Practical choice'});mv(x.san);say(' is almost as good and much easier to play: after it, '+who+' has '+d.ease[x.san].opts+'+ good moves next turn, while after ');mv(tm.san);say(' '+who+' has to find the only move. Against a human, that matters.');
+   if(e0&&e0.opts<=1&&easy.length){const x=easy[0];T.push({sec:'Practical choice'});mv(x.san);say(' is almost as good and much easier to play: after '+x.san+', '+who+' has '+d.ease[x.san].opts+'+ good moves next turn, while after ');mv(tm.san);say(' '+who+' has to find the only move. Against a human, the difference matters.');
     N.push('PRACTICAL CHOICE: '+x.san+' is nearly as good and far easier to play ('+d.ease[x.san].opts+'+ good follow-ups) than '+tm.san+' (only one good follow-up).');}
-   else if(e0&&e0.opts<=1){T.push({sec:'Careful'});say('After ');mv(tm.san);say(', '+who+' will need to find the only good move next turn, so calculate it before going in.');N.push('DIFFICULTY: after '+tm.san+', '+who+' must find an only-move next turn.');}
+   else if(e0&&e0.opts<=1){T.push({sec:'Careful'});say('After ');mv(tm.san);say(', '+who+' will need to find the only good move next turn, so calculate the line before playing '+tm.san+'.');N.push('DIFFICULTY: after '+tm.san+', '+who+' must find an only-move next turn.');}
    else if(e0&&e0.opts>=3)N.push('EASY TO PLAY: after '+tm.san+', '+who+' has '+e0.opts+'+ good moves next turn.');}
   N.push('ALTERNATIVES: '+alts.map(a=>a.san+(a.gap<=2?' is just as good':a.gap<=5?' is a bit weaker':' is clearly worse')+(a.why?' because '+a.why:'')).join('; ')+'.');
   const feats=features(d.fen);if(feats.length)N.push('POSITION FEATURES: '+feats.slice(0,6).join('; ')+'.');
@@ -3858,7 +3929,7 @@ function prBar(){if(!fo)return;if(PR){prStop();return;}S.sum=null;S.bar=!S.bar;i
 function prStart(scope,from,one){
  if(!fo)return;const queue=prQueue(scope,from,one);if(!queue.length){status(from?'No lines of yours after that move.':'Add at least one move of yours first.',true,3000);return;}
  S.bar=false;S.sum=null;S.scope=scope;S.from=from||null;
- PR={scope,from:from||null,one:one||null,fids:scope==='multi'?one:null,queue,i:0,res:[],slips:0,rq:new Set(),node:fo.root,target:null,miss:0,here:0,between:false,paused:false,timer:0,missed:[],cap:'',capc:'',arrow:null,note:''};
+ PR={scope,from:from||null,one:one||null,fids:scope==='multi'?one:null,queue,i:0,res:[],slips:0,rq:new Set(),node:fo.root,target:null,miss:0,here:0,between:false,paused:false,timer:0,missed:[],cap:'',capc:'',arrow:null,note:'',known:new Set()};
  if(isPhone()){IDX.ui.tab='moves';}prLine();
 }
 function prLine(){
@@ -3866,7 +3937,15 @@ function prLine(){
  while(PR.i<PR.queue.length&&!entOk(PR.queue[PR.i]))PR.i++;
  if(PR.i>=PR.queue.length){prEnd();return;}
  {const E=ent(PR.queue[PR.i]);if(E.f!==fo)swapFo(E.f);PR.target=fo._by.get(E.key);}PR.redo=PR.redoKey===PR.queue[PR.i];PR.redoKey=null;PR.node=fo.root;PR.view=null;PR.miss=0;PR.here=0;PR.between=false;PR.paused=false;PR.arrow=null;PR.note='';PR.last=null;
- S.flip=false;PR.cap=sideToMove(fo.root)===fo.side?'Your move.':'';PR.capc='';renderAll();prNext();
+ S.flip=false;PR.cap=sideToMove(fo.root)===fo.side?'Your move.':'';PR.capc='';
+ // a move you have already played right in this session, from the same position, is played for you: the line starts at your first new position.
+ // A redo replays everything, and a line you know to the end still asks its last move of yours.
+ if(!PR.redo&&IDX.ui.skipKnown!==false){let n=fo.root,skip=0,lastMine=null,lastSkip=0;
+  while(n!==PR.target&&kids(n).length){const c=toward(n,PR.target);if(!c)break;
+   if(sideToMove(n)===fo.side){if(!PR.known.has(fo.id+'|'+n._key+'>'+c.m))break;lastMine=n;lastSkip=skip;skip++;}n=c;}
+  if((n===PR.target||!kids(n).length)&&lastMine){n=lastMine;skip=lastSkip;}
+  if(skip){PR.node=n;PR.cap='Skipped '+pl(skip,'move')+' you already played. Your move.';}}
+ renderAll();prNext();
 }
 function toward(n,t){return kids(n).find(c=>c===t||isAnc(c,t));}
 function prNext(){
@@ -3896,6 +3975,7 @@ function prMove(u,slide){
  const pos=posOf(PR.node),m=Chess.findMove(pos,u);if(!m)return false;
  const c=kids(PR.node).find(x=>x.m===u),to=nSq(u.slice(2,4)),fr=nSq(u.slice(0,2));
  if(c){
+  if(!PR.here)PR.known.add(fo.id+'|'+PR.node._key+'>'+u);   // right first time: a later line that goes the same way skips it
   if(c!==PR.target&&!isAnc(c,PR.target))PR.target=firstPick(c);
   PR.node=c;PR.here=0;PR.arrow=null;PR.note=c.c||'';PR.cap=c.c&&S.notes?'':'Good.';PR.capc=c.c&&S.notes?'':'ok';
   prShow(slide?animOf(pos,u):null);glow(to,'okg',250);renderMoves();gPaint();gFollow();
@@ -3953,13 +4033,13 @@ function renderPP(){
   if(PR.target){const l=linesOf(fo).find(l=>l.n===PR.target);if(l)h+='<p>'+(PR.fids?'<b>'+esc(fo.name)+'</b> · ':'')+esc(l.t)+(l.op!==l.t?' · '+esc(l.op):'')+'</p>';}
   if(PR.between&&PR.chip)h+='<span class="srp-res '+PR.chip[0]+'">'+esc(PR.chip[1])+(PR.chip[2]?'<small>'+esc(PR.chip[2])+'</small>':'')+'</span>';
   h+='<div class="srp-row2">'+(PR.between?'<button type="button" class="srp-b pri" data-pr="next" title="Space">Next line</button><button type="button" class="srp-b" data-pr="redo" title="R: this line again, now">Redo</button>'+(PR.paused||IDX.ui.stopEnd?'':'<button type="button" class="srp-b" data-pr="pause">Pause</button>'):'<button type="button" class="srp-b" data-pr="hint" title="H">Hint</button><button type="button" class="srp-b" data-pr="skip">Skip line</button>')+'<button type="button" class="srp-b q" data-pr="stop" title="Esc">Stop</button></div>';
-  h+='<label class="srp-sw"><input type="checkbox" data-pr="notes"'+(S.notes?' checked':'')+'> Show my notes after each move</label>'+'<label class="srp-sw"><input type="checkbox" data-pr="stopend"'+(IDX.ui.stopEnd?' checked':'')+'> Stop at the end of each line</label>';}
+  h+='<label class="srp-sw"><input type="checkbox" data-pr="notes"'+(S.notes?' checked':'')+'> Show my notes after each move</label>'+'<label class="srp-sw"><input type="checkbox" data-pr="stopend"'+(IDX.ui.stopEnd?' checked':'')+'> Stop at the end of each line</label>'+'<label class="srp-sw"><input type="checkbox" data-pr="skipknown"'+(IDX.ui.skipKnown!==false?' checked':'')+'> Skip moves I already played this session</label>';}
  else if(S.bar){const c=prCounts(S.from),sc=S.scope==='due'&&c.due?'due':'all';S.scope=sc;
   h='<h3>Practice</h3><p>The board plays the other side. You play your moves from memory.</p>';
   if(S.from)h+='<span class="srp-chipx">Practising: after '+esc(lab(S.from))+'<button type="button" data-pr="unscope" aria-label="Practise the whole folder">'+ICON.x.replace('<svg','<svg width="12" height="12"')+'</button></span>';
   if(!c.all)h+='<p>Add at least one move of yours first.</p>';
   h+='<div class="srp-opts"><button type="button" class="srp-opt" data-pr="due" aria-pressed="'+(sc==='due')+'"'+(c.due?'':' disabled')+'>Due lines ('+c.due+')</button><button type="button" class="srp-opt" data-pr="all" aria-pressed="'+(sc==='all')+'">All lines ('+c.all+')</button></div>'+
-   '<label class="srp-sw"><input type="checkbox" data-pr="notes"'+(S.notes?' checked':'')+'> Show my notes after each move</label>'+'<label class="srp-sw"><input type="checkbox" data-pr="stopend"'+(IDX.ui.stopEnd?' checked':'')+'> Stop at the end of each line</label>'+
+   '<label class="srp-sw"><input type="checkbox" data-pr="notes"'+(S.notes?' checked':'')+'> Show my notes after each move</label>'+'<label class="srp-sw"><input type="checkbox" data-pr="stopend"'+(IDX.ui.stopEnd?' checked':'')+'> Stop at the end of each line</label>'+'<label class="srp-sw"><input type="checkbox" data-pr="skipknown"'+(IDX.ui.skipKnown!==false?' checked':'')+'> Skip moves I already played this session</label>'+
    '<div class="srp-row2"><button type="button" class="srp-b pri" data-pr="start"'+(c.all?'':' disabled')+'>Start</button><button type="button" class="srp-b q" data-pr="cancel">Cancel</button></div>';}
  box.innerHTML=h;
 }
@@ -3968,6 +4048,7 @@ function prClick(a,el){
  else if(a==='start')prStart(S.scope||'all',S.from);
  else if(a==='cancel'){S.bar=false;S.from=null;renderAll();}
  else if(a==='notes'){S.notes=el.checked;if(PR)prShow();}
+ else if(a==='skipknown'){IDX.ui.skipKnown=el.checked;saveIdx();}
  else if(a==='stopend'){IDX.ui.stopEnd=el.checked;saveIdx();if(PR&&PR.between){clearTimeout(PR.timer);if(!el.checked&&!PR.paused)PR.timer=setTimeout(()=>{if(PR&&PR.between&&!PR.paused)prLine();},1200);renderPP();}}
  else if(a==='redo')prRedo();
  else if(a==='hint')prHint();
@@ -4479,10 +4560,12 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let AHEAD=3;const MAX_AHEAD=100,STORE='tsc_retro_v1';   // AHEAD = boards shown (slider), 1-100
 const COL={top:'#f2a93b',alt:['#4c8dff','#b46cf0','#f0506e']};   // move 1 amber, ghosts blue / violet / rose
 const LIGHT='#f0d9b5',DARK='#b58863',HL='rgba(246,246,105,.55)';
-const IMG={};for(const k in PIECE_SRC){const i=new Image();i.src=PIECE_SRC[k];IMG[k]=i;}
 /* The board's look (skin.js, shared with Chess Atlas): it swaps the pieces in PIECE_SRC in place; here the images reload
    and every board redraws: the main board's pieces, its squares (CSS variables) and the Future Sight boards. */
 const SKIN=window.TSC_SKIN.bind(PIECE_SRC);
+// the canvas boards' pieces, read after bind() has put the saved look's set into PIECE_SRC (read before it, Future Sight
+// kept the site's own set while the main board showed the chosen one)
+const IMG={};for(const k in PIECE_SRC){const i=new Image();i.src=PIECE_SRC[k];IMG[k]=i;}
 SKIN.on(()=>{for(const d of squares){const i=d&&d.querySelector('img');if(i)i.dataset.k='';}renderBoard();
  Promise.all(Object.keys(PIECE_SRC).map(k=>{IMG[k].src=PIECE_SRC[k];return IMG[k].decode().catch(()=>{});})).then(()=>renderFuture(true));});   // the canvas boards wait for the new pieces
 function pkey(v){return (v>0?'w':'b')+' PNBRQK'[Math.abs(v)];}
@@ -6180,7 +6263,7 @@ function explainNow(){if(NET.live)return;const el=$('exText'),i=S.pick<0?0:S.pic
  if(S.review>=0)tokens=reviewTokens(S.review);
  else if(S.over.over)tokens=[{t:S.over.type==='mate'?'Checkmate. '+(S.over.winner>0?'White':'Black')+' wins the game. Press New game to play again.':'The game is drawn. Press New game to play again.'}];
  else{const c=ctxFor(i);tokens=c?TSC_EXPLAIN.explain(c):[{t:'Stockfish is still looking at this position. The explanation appears as soon as the board is calculated.'}];
-  if(S.pick<0&&c)tokens.unshift({t:'Click any Future Sight board to have its position explained. '});}
+  }   // (the cards say they open on a click themselves: pointer, focus ring and title)
  const html=tokens.map(tk=>tk.move?'<b>'+esc(tk.t)+'</b>':esc(tk.t)).join('');
  el.classList.add('fade');clearTimeout(typer);typer=setTimeout(()=>{el.innerHTML=html;el.classList.remove('fade');},matchMedia('(prefers-reduced-motion: reduce)').matches?0:120);}
 $('exBack').onclick=()=>{if(S.review>=0)review(S.review);else pick(S.pick);};
