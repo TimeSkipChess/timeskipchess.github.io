@@ -1,9 +1,11 @@
-TimeSkipChess.app.bd0bf1d389.js
-TimeSkipChess.bookData.fc42a63d71.js
+TimeSkipChess.app.a0b1a015b9.js
+TimeSkipChess.bookData.2811442350.js
 TimeSkipChess.masters.c1d826eb69.js
 TimeSkipChess.puzzles.a27d419f20.js
 TimeSkipChess.sfWasm.6a567c6a0b.js
+icon-192.png
+icon-512.png
 icon.svg
 index.html
-manifest.668755b856.webmanifest
+manifest.28e1aa9524.webmanifest
 sw.js
